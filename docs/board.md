@@ -87,6 +87,12 @@ Such a PR also has "Focus" in the footer. The session works on the PR's branch i
 
 Gary offers neither when someone else has commits on the branch, or your login cannot push to it. See [safety.md](safety.md#pushes-to-your-own-prs).
 
+## Take-overs on the contributions tab
+
+Someone else's PR in a repo you own can carry a "Take over" card next to your review. It has the change as instructions you can edit, and the button's tooltip says where the commits go: "An agent changes this PR and pushes commits to alice's branch under your GitHub login". A click queues an agent. It makes the change in its own worktree of your clone, runs nothing from the branch and pushes its commits to the contributor's branch. It posts nothing. The item then says what the agent changed and drafts your approval with a note for the contributor, which you post yourself.
+
+Gary never suggests the take-over as the first card. It offers none when the PR changes a sensitive file like a workflow or an agent instruction file, or when the fork allows no edits by maintainers. A take-over gets no Focus. See [safety.md](safety.md#take-overs-in-your-own-repos).
+
 ## Reviewing on GitHub
 
 You can open an item on GitHub and handle it there. When you return to the board tab, Gary checks the item. A merged or closed item moves to "Handled, waiting for the next run".

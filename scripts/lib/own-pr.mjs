@@ -5,7 +5,7 @@
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, matchesGlob, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { expandHome } from "./config.mjs";
 import { foreignCommit } from "./facts.mjs";
@@ -34,6 +34,7 @@ export const OWN_PR_QUERY = `query ContributionsOwnPr($owner: String!, $name: St
 }`;
 
 const low = (v) => String(v ?? "").toLowerCase();
+const REPO = /^[\w.-]+\/[\w.-]+$/;
 
 /**
  * The facts of the maintainer's own PR from an `OWN_PR_QUERY` node: `{ headRepo, headRef, pushable, notPushable?, foreign }`.
@@ -63,6 +64,110 @@ export function ownPrRefusal(item, entry, me) {
 	if (!own) return "The snapshot has no facts about the PR's branch yet. The next run reads them.";
 	if (!own.pushable) return `Gary cannot push to this PR: ${own.notPushable ?? "the branch is not pushable"}.`;
 	if (own.foreign) return `Someone else has commits on the PR's branch (${own.foreign}). Gary runs no agent on code it did not see you write.`;
+	return null;
+}
+
+// A take-over refuses a PR that changes one of these paths, compared in lower case. They are agent instructions and
+// settings, workflows and git hook or attribute files: an agent that reads or works in the checkout could load them
+export const TAKE_OVER_SENSITIVE_PATHS = [
+	".github/**", "**/.gitattributes", "**/.gitmodules", ".husky/**", ".githooks/**", ".vscode/**", ".devcontainer/**", ".envrc",
+	"**/claude.md", "**/claude.local.md", "**/agents.md", "**/gemini.md", "**/.mcp.json", "**/.cursorrules", "**/.windsurfrules",
+	"**/.claude/**", "**/.claude-plugin/**", "**/.cursor/**", "**/.codex/**", "**/.gemini/**", "**/.agents/**",
+];
+// GitHub lists at most 3000 changed files of a PR, 100 per page
+const FILE_PAGES = 30;
+const MAX_LISTED_SENSITIVE = 10;
+
+/** The fields of a PR of someone else that decide whether the maintainer may take it over. The query name lets tests answer it. */
+export const TAKE_OVER_QUERY = `query ContributionsTakeOver($owner: String!, $name: String!, $number: Int!, $after: String) {
+	repository(owner: $owner, name: $name) {
+		nameWithOwner viewerPermission
+		owner { __typename login }
+		pullRequest(number: $number) {
+			number state headRefName headRefOid isCrossRepository maintainerCanModify
+			author { login }
+			baseRepository { nameWithOwner }
+			headRepository { nameWithOwner }
+			files(first: 100, after: $after) { totalCount pageInfo { hasNextPage endCursor } nodes { path } }
+		}
+	}
+}`;
+
+/** The changed paths of a PR that match `TAKE_OVER_SENSITIVE_PATHS`. */
+export function takeOverSensitive(paths) {
+	return paths.filter((p) => typeof p === "string" && TAKE_OVER_SENSITIVE_PATHS.some((g) => matchesGlob(p.toLowerCase(), g)));
+}
+
+/**
+ * The facts of a PR of someone else from a `TAKE_OVER_QUERY` repository node and all its changed `paths`:
+ * `{ owns, notOwned?, headRepo, headRef, pushable, notPushable?, filesChecked, sensitiveFiles, sensitiveFileCount }`.
+ * `owns` is true when the repo's owner is `me`, or an organization where `me` is an admin. `pushable` is true when the
+ * head branch is in the repo itself, or its author allows edits by maintainers. `filesChecked` is false when the paths
+ * are incomplete.
+ */
+export function takeOverFacts(repoNode, paths, { me, complete = true }) {
+	const node = repoNode?.pullRequest;
+	const owner = repoNode?.owner;
+	const facts = { owns: false };
+	if (low(owner?.login) === low(me)) facts.owns = true;
+	else if (owner?.__typename === "Organization" && repoNode.viewerPermission === "ADMIN") facts.owns = true;
+	else facts.notOwned = owner?.__typename === "Organization" ? `your login is no admin of ${repoNode.nameWithOwner}` : `${repoNode?.nameWithOwner ?? "the repo"} belongs to ${owner?.login ?? "someone else"}`;
+	facts.headRepo = node?.headRepository?.nameWithOwner ?? null;
+	facts.headRef = node?.headRefName ?? null;
+	if (!facts.headRepo || !facts.headRef) facts.notPushable = "the PR's head branch or its repository no longer exists";
+	else if (!REPO.test(facts.headRepo)) facts.notPushable = `${facts.headRepo} is no repository name Gary pushes to`;
+	else if (node.isCrossRepository && node.maintainerCanModify !== true) facts.notPushable = `${node.author?.login ?? "the author"} does not allow edits by maintainers on ${facts.headRepo}`;
+	facts.pushable = !facts.notPushable;
+	const sensitive = takeOverSensitive(paths);
+	facts.filesChecked = complete;
+	facts.sensitiveFiles = sensitive.slice(0, MAX_LISTED_SENSITIVE);
+	facts.sensitiveFileCount = sensitive.length;
+	return facts;
+}
+
+/**
+ * Reads a PR of someone else with `graphql(query, variables)` and returns `{ node, facts }`, with `facts` from
+ * `takeOverFacts` over every page of its changed files. `node` is the PR, or null when the repo holds none.
+ */
+export async function readTakeOver(graphql, { repo, number, me }) {
+	const [owner, name] = String(repo).split("/");
+	const paths = [];
+	let after = null;
+	let repoNode = null;
+	let complete = false;
+	for (let page = 0; page < FILE_PAGES; page++) {
+		repoNode = (await graphql(TAKE_OVER_QUERY, { owner, name, number, after })).repository;
+		const files = repoNode?.pullRequest?.files;
+		if (!files) break;
+		paths.push(...(files.nodes ?? []).map((f) => f?.path));
+		if (files.pageInfo?.hasNextPage !== true) {
+			complete = paths.length >= (files.totalCount ?? 0);
+			break;
+		}
+		after = files.pageInfo.endCursor;
+	}
+	const node = repoNode?.pullRequest ?? null;
+	return { node, facts: node ? takeOverFacts(repoNode, paths, { me, complete }) : null };
+}
+
+/**
+ * Why no agent may take over this PR of someone else for the maintainer, or null when one may. `item` is the board item,
+ * `entry` its entry in the committed snapshot or the live facts, `me` the instance's login. The facts come from GitHub,
+ * never from the model.
+ */
+export function takeOverRefusalFor(item, entry, me) {
+	if (item?.kind !== "pr") return "Only a PR can be taken over.";
+	if (!entry) return "Gary has no snapshot of this PR yet. The next run reads it.";
+	if (low(item.author) === low(me) || low(entry.author) === low(me)) return "This is your own PR. Drive changes it, a take-over is for a PR of someone else.";
+	if (entry.githubState && entry.githubState !== "open") return `PR #${item.number} is ${entry.githubState}.`;
+	const t = entry.takeOver;
+	if (!t || t.owns !== true) return `Gary takes over PRs only in repos you own: ${t?.notOwned ?? `${item.repo ?? "this repo"} is none of them`}.`;
+	if (!t.pushable) return `Gary cannot push to this PR: ${t.notPushable ?? "the branch is not pushable"}.`;
+	if (t.filesChecked !== true) return "Gary could not read every changed file of the PR, so it cannot rule out sensitive files.";
+	if (t.sensitiveFileCount > 0 || t.sensitiveFiles?.length) {
+		const more = t.sensitiveFileCount > (t.sensitiveFiles?.length ?? 0) ? ` and ${t.sensitiveFileCount - t.sensitiveFiles.length} more` : "";
+		return `The PR changes files an agent must not work with: ${(t.sensitiveFiles ?? []).join(", ")}${more}. Gary runs no agent in its checkout.`;
+	}
 	return null;
 }
 
@@ -145,13 +250,14 @@ export function isInside(path, dir) {
 /**
  * Where the work on the PR can happen, without changing anything: the clone to use as `{ path, repo, fresh }`, and the
  * worktree of that clone that has the PR's head branch checked out, or null. Without a clone in `roots` the clone is
- * Gary's fresh clone under the state directory, which may not exist yet.
+ * Gary's fresh clone under the state directory, which may not exist yet. With `baseOnly` only a clone of `baseRepo`
+ * counts, and `branchWorktree` is null because a local branch of that name is not the contributor's branch.
  */
-export async function locate({ stateDir, roots, baseRepo, headRepo, headRef }) {
-	const found = await findClone(roots, [headRepo, baseRepo]);
+export async function locate({ stateDir, roots, baseRepo, headRepo, headRef, baseOnly = false }) {
+	const found = await findClone(roots, baseOnly ? [baseRepo] : [headRepo, baseRepo]);
 	const clone = found ? { path: found.path, repo: found.repo, fresh: false } : { path: join(freshClonesDir(stateDir), safeName(baseRepo)), repo: low(baseRepo), fresh: true };
 	let branchWorktree = null;
-	if (existsSync(join(clone.path, ".git")) || existsSync(join(clone.path, "HEAD"))) {
+	if (!baseOnly && (existsSync(join(clone.path, ".git")) || existsSync(join(clone.path, "HEAD")))) {
 		try {
 			branchWorktree = (await worktreesOf(clone.path)).find((w) => headRef && w.branch === headRef)?.path ?? null;
 		} catch {
@@ -168,9 +274,10 @@ export const headRefFor = (instance, itemId) => `refs/gary/${safeName(instance)}
  * Creates a new detached worktree of the PR's head under the state directory and returns
  * `{ clone, fresh, worktree, ref, headSha }`. It clones the base repo fresh when `roots` hold no clone, fetches the PR
  * head into a ref of Gary's own and refuses when that head is not `sha`. It never touches a working tree of the clone.
+ * With `baseOnly` only a clone of the base repo counts.
  */
-export async function prepareWorktree({ instance, itemId, stateDir, roots, baseRepo, headRepo, headRef, number, sha }) {
-	const { clone } = await locate({ stateDir, roots, baseRepo, headRepo, headRef });
+export async function prepareWorktree({ instance, itemId, stateDir, roots, baseRepo, headRepo, headRef, number, sha, baseOnly = false }) {
+	const { clone } = await locate({ stateDir, roots, baseRepo, headRepo, headRef, baseOnly });
 	const url = `https://github.com/${baseRepo}.git`;
 	if (clone.fresh && !existsSync(join(clone.path, ".git"))) {
 		mkdirSync(freshClonesDir(stateDir), { recursive: true });

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from "node:path";
 import { GARY, ROOT, freePort, makeHome, removeDir, runner, tempDir } from "./lib.mjs";
 import { ME } from "./fixtures/github.mjs";
-import { githubRepoOf, isInside, ownPrFacts, ownPrRefusal } from "../scripts/lib/own-pr.mjs";
+import { githubRepoOf, isInside, ownPrFacts, ownPrRefusal, readTakeOver, takeOverFacts, takeOverRefusalFor } from "../scripts/lib/own-pr.mjs";
 import { validateItem } from "../scripts/lib/validate-item.mjs";
 import { PROFILE_DEFAULTS, validateConfig } from "../scripts/lib/config.mjs";
 
@@ -61,6 +61,32 @@ const USER_WT = join(ROOTS, "lib-fix");
 git(CLONE, "worktree", "add", "-q", USER_WT, "fix-sha");
 mkdirSync(join(ROOTS, "unrelated"));
 git(join(ROOTS, "unrelated"), "init", "-q");
+// A repo of the maintainer's, a contributor's fork with the PR's branch, and the maintainer's clone of the repo
+for (const repo of ["octocat/tool", "alice/tool"]) {
+	mkdirSync(join(REMOTES, repo + ".git"), { recursive: true });
+	git(join(REMOTES, repo + ".git"), "init", "--bare", "-q");
+}
+const tseed = join(T, "tseed");
+mkdirSync(tseed);
+git(tseed, "init", "-q");
+mkdirSync(join(tseed, "src"));
+writeFileSync(join(tseed, "src", "a.js"), "export const a = 1;\n");
+git(tseed, "add", "-A");
+git(tseed, "commit", "-qm", "Initial");
+const TMAIN = git(tseed, "rev-parse", "HEAD");
+git(tseed, "push", "-q", "https://github.com/octocat/tool.git", "HEAD:refs/heads/main");
+git(tseed, "checkout", "-qb", "feature");
+writeFileSync(join(tseed, "src", "a.js"), "export const a = 2;\n");
+git(tseed, "commit", "-qam", "Bump a");
+const T1 = git(tseed, "rev-parse", "HEAD");
+git(tseed, "push", "-q", "https://github.com/alice/tool.git", "HEAD:refs/heads/feature");
+git(tseed, "push", "-q", "https://github.com/octocat/tool.git", "HEAD:refs/pull/7/head");
+const TOOL = join(ROOTS, "tool");
+git(ROOTS, "clone", "-q", "https://github.com/octocat/tool.git", "tool");
+writeFileSync(join(TOOL, "notes.txt"), "uncommitted\n");
+const toolState = () => ({ head: git(TOOL, "rev-parse", "HEAD"), status: git(TOOL, "status", "--porcelain"), branches: git(TOOL, "branch", "--list") });
+const toolBefore = toolState();
+
 const cloneState = () => ({ head: git(CLONE, "rev-parse", "--abbrev-ref", "HEAD"), status: git(CLONE, "status", "--porcelain"), wtHead: git(USER_WT, "rev-parse", "HEAD"), wtStatus: git(USER_WT, "status", "--porcelain") });
 const before = cloneState();
 
@@ -105,13 +131,20 @@ const prNode = (number, author, extra = {}) => ({
 	allReviews: { nodes: [{ author: user("bob"), state: "CHANGES_REQUESTED", submittedAt: ago(2), url: "https://github.com/other/lib/pull/5#r1", body: "Verify the Typst download against its SHA." }] },
 	reviewRequests: { nodes: [] }, reviewThreads: { nodes: [] }, ...extra,
 });
-const ghWith = (own = ownNode()) => writeFileSync(ghData, JSON.stringify({
+// PR 7 by alice in octocat/tool, from her fork, which the maintainer owns
+const takeNode = (pr = {}, repo = {}) => ({
+	nameWithOwner: "octocat/tool", viewerPermission: "ADMIN", owner: { __typename: "User", login: ME }, ...repo,
+	pullRequest: { number: 7, state: "OPEN", headRefName: "feature", headRefOid: T1, isCrossRepository: true, maintainerCanModify: true, author: { login: "alice" }, baseRepository: { nameWithOwner: "octocat/tool" }, headRepository: { nameWithOwner: "alice/tool" }, files: ["src/a.js"], ...pr },
+});
+const toolPr = () => prNode(7, "alice", { url: "https://github.com/octocat/tool/pull/7", repository: { nameWithOwner: "octocat/tool", viewerPermission: "ADMIN" }, headRefOid: T1, headRefName: "feature", reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: ME } }] } });
+const ghWith = (own = ownNode(), take = takeNode()) => writeFileSync(ghData, JSON.stringify({
 	searches: [
-		{ match: "review-requested:@me", nodes: [prNode(6, "alice", { reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: ME } }] } })] },
+		{ match: "review-requested:@me", nodes: [prNode(6, "alice", { reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: ME } }] } }), toolPr()] },
 		{ match: "is:pr draft:false author:@me", nodes: [prNode(5, ME)] },
 	],
-	items: { "other/lib#5": prNode(5, ME) },
+	items: { "other/lib#5": prNode(5, ME), "octocat/tool#7": toolPr() },
 	ownPrs: { "other/lib#5": own },
+	takeOvers: { "octocat/tool#7": take },
 }));
 ghWith();
 const cli = (args, extra = {}) => spawnSync(process.execPath, [GARY, "--instance", "mine", ...args], { env: { ...env, FAKE_GH_CONTRIBUTIONS: ghData, ...extra }, encoding: "utf8" });
@@ -246,7 +279,176 @@ r = cli(["focus", "brief", "other.lib.pr-6", "--harness", "t3code", "--worktree"
 check("the discuss briefing names Gary's worktree", json(r).briefing.includes(join(STATE, "own-pr", "worktrees", "other.lib.pr-6")) && /Do not run code from it/.test(json(r).briefing), json(r).briefing);
 action("focus-6", { itemId: "other.lib.pr-6", action: "focus", params: {}, status: "done" });
 
+// ---------- take-over in a repo of the maintainer's ----------
+
+const tf = (pr, repo, paths = ["src/a.js"], complete = true) => takeOverFacts(takeNode(pr, repo), paths, { me: ME, complete });
+check("a fork PR in the maintainer's own repo with edits allowed can be taken over", JSON.stringify(tf()) === JSON.stringify({ owns: true, headRepo: "alice/tool", headRef: "feature", pushable: true, filesChecked: true, sensitiveFiles: [], sensitiveFileCount: 0 }), tf());
+check("an organization repo counts only with admin rights", tf({}, { owner: { __typename: "Organization", login: "acme" }, nameWithOwner: "acme/tool" }).owns === true && tf({}, { owner: { __typename: "Organization", login: "acme" }, nameWithOwner: "acme/tool", viewerPermission: "WRITE" }).notOwned === "your login is no admin of acme/tool");
+check("a repo of another user is not the maintainer's", tf({}, { owner: { __typename: "User", login: "bob" }, nameWithOwner: "bob/tool" }).notOwned === "bob/tool belongs to bob");
+check("a fork without edits by maintainers is not pushable, a branch in the repo is", /alice does not allow edits by maintainers on alice\/tool/.test(tf({ maintainerCanModify: false }).notPushable) && tf({ maintainerCanModify: false, isCrossRepository: false, headRepository: { nameWithOwner: "octocat/tool" } }).pushable === true);
+const sens = tf({}, {}, ["src/a.js", ".github/workflows/ci.yml", "docs/CLAUDE.md", "pkg/.claude/settings.json", ".husky/pre-commit", "AGENTS.md"]);
+check("agent instructions, workflows and hooks are sensitive in any case and folder", sens.sensitiveFileCount === 5 && !sens.sensitiveFiles.includes("src/a.js") && tf({}, {}, ["Docs/Claude.md"]).sensitiveFileCount === 1, sens);
+const tEntry = (t = tf(), extra = {}) => ({ author: "alice", githubState: "open", takeOver: t, ...extra });
+const tItem = { kind: "pr", number: 7, repo: "octocat/tool", author: "alice" };
+check("takeOverRefusalFor lets an open PR of someone else in the maintainer's repo through", takeOverRefusalFor(tItem, tEntry(), ME) === null);
+check("takeOverRefusalFor refuses the maintainer's own PR, a closed PR and a PR outside their repos", /your own PR/.test(takeOverRefusalFor({ ...tItem, author: ME }, tEntry(), ME)) && /your own PR/.test(takeOverRefusalFor(tItem, tEntry(tf(), { author: ME }), ME))
+	&& /is merged/.test(takeOverRefusalFor(tItem, tEntry(tf(), { githubState: "merged" }), ME)) && /only in repos you own: octocat\/tool is none of them/.test(takeOverRefusalFor(tItem, tEntry(null), ME)) && /bob\/tool belongs to bob/.test(takeOverRefusalFor(tItem, tEntry(tf({}, { owner: { __typename: "User", login: "bob" }, nameWithOwner: "bob/tool" })), ME)));
+check("takeOverRefusalFor refuses a fork without edits, sensitive files and an incomplete file list", /does not allow edits/.test(takeOverRefusalFor(tItem, tEntry(tf({ maintainerCanModify: false })), ME)) && /must not work with: \.github\/workflows\/ci\.yml\. Gary runs no agent/.test(takeOverRefusalFor(tItem, tEntry(tf({}, {}, [".github/workflows/ci.yml"])), ME))
+	&& /could not read every changed file/.test(takeOverRefusalFor(tItem, tEntry(tf({}, {}, ["src/a.js"], false)), ME)) && /Only a PR/.test(takeOverRefusalFor({ ...tItem, kind: "issue" }, tEntry(), ME)) && /no snapshot/.test(takeOverRefusalFor(tItem, undefined, ME)));
+const manyFiles = Array.from({ length: 250 }, (_, i) => `src/f${i}.js`).concat(".github/workflows/ci.yml");
+const pagedGraphql = (total) => async (_q, v) => {
+	const from = v.after ? Number(v.after) : 0;
+	const nodes = manyFiles.slice(from, from + 100).map((path) => ({ path }));
+	const { files, ...pr } = takeNode().pullRequest;
+	return { repository: { ...takeNode(), pullRequest: { ...pr, files: { totalCount: total, pageInfo: { hasNextPage: from + 100 < manyFiles.length, endCursor: String(from + 100) }, nodes } } } };
+};
+const paged = await readTakeOver(pagedGraphql(manyFiles.length), { repo: "octocat/tool", number: 7, me: ME });
+check("readTakeOver reads every page of the changed files and finds a sensitive file on the last one", paged.facts.filesChecked === true && paged.facts.sensitiveFiles.join() === ".github/workflows/ci.yml" && paged.node.number === 7, paged.facts);
+check("a total above the files read leaves the list unchecked", (await readTakeOver(pagedGraphql(5000), { repo: "octocat/tool", number: 7, me: ME })).facts.filesChecked === false);
+check("the snapshot carries the take-over facts of a PR in the maintainer's repo", committed["octocat.tool.pr-7"]?.takeOver?.owns === true && committed["octocat.tool.pr-7"].takeOver.pushable === true && committed["octocat.tool.pr-7"].takeOver.headRepo === "alice/tool", committed["octocat.tool.pr-7"]);
+check("a PR in a repo without admin rights carries no take-over facts, and the own PR none either", !committed["other.lib.pr-6"]?.takeOver && !committed["other.lib.pr-5"]?.takeOver);
+
+const toolBase = { repo: "octocat/tool", kind: "pr", number: 7, title: "PR 7", url: "https://github.com/octocat/tool/pull/7", author: "alice", authorType: "contributor", category: "unblock", state: "The review found two problems.", reviewDepth: "quick", effortMinutes: 5, priority: 1 };
+const takeRoute = { id: "r1", type: "take_over", as: "agent", title: "Take over: fix the two findings", recommended: true, text: "Handle a missing config file. Rename b to count." };
+const tOpts = { ...opts, repos: ["octocat/tool", "other/lib"], entry: committed["octocat.tool.pr-7"] };
+const tCodes = (doc, o = tOpts) => validateItem("octocat.tool.pr-7", doc, o).errors.map((e) => e.code);
+check("a take-over passes on someone else's PR in the maintainer's repo", tCodes(withRoutes(toolBase, takeRoute)).length === 0, validateItem("octocat.tool.pr-7", withRoutes(toolBase, takeRoute), tOpts).errors);
+check("a take-over is refused outside the maintainer's repos and on the own PR", tCodes(withRoutes({ ...toolBase, repo: "other/lib", number: 6, url: "https://github.com/other/lib/pull/6" }, takeRoute), { ...tOpts, entry: committed["other.lib.pr-6"] }).includes("contribution-take-over")
+	&& tCodes(withRoutes({ ...base }, takeRoute), { ...opts, entry: committed["other.lib.pr-5"] }).includes("contribution-take-over"));
+check("a take-over is refused when the snapshot found sensitive files", tCodes(withRoutes(toolBase, takeRoute), { ...tOpts, entry: { ...tOpts.entry, takeOver: { ...tOpts.entry.takeOver, sensitiveFiles: ["AGENTS.md"], sensitiveFileCount: 1 } } }).includes("contribution-take-over"));
+check("a take-over pushes as the agent, with a text, and never as a replacement PR or an API edit", tCodes(withRoutes(toolBase, { ...takeRoute, as: "me" })).includes("contribution-as") && tCodes(withRoutes(toolBase, { ...takeRoute, text: " " })).includes("contribution-take-over")
+	&& tCodes(withRoutes(toolBase, { ...takeRoute, params: { mode: "replace" }, callout: "x" })).includes("contribution-take-over") && tCodes(withRoutes(toolBase, { ...takeRoute, as: "bot", params: { via: "api", edits: [], message: "x" } })).includes("contribution-take-over")
+	&& tCodes(withRoutes(toolBase, { ...takeRoute, params: { mode: "push" } })).length === 0);
+const approve = { id: "r1", type: "review", as: "me", title: "Approve: after the take-over", recommended: true, text: "Thanks! I pushed the two fixes.", params: { event: "approve" } };
+const afterPush = { ...toolBase, reviewedSha: "d".repeat(40), pushed: { action: "take_over", sha: "d".repeat(40), at: new Date().toISOString() } };
+check("pushed after a take-over passes with a route that decides the PR", tCodes(withRoutes(afterPush, approve, { ...takeRoute, id: "r2", recommended: false })).length === 0, validateItem("octocat.tool.pr-7", withRoutes(afterPush, approve), tOpts).errors);
+check("pushed needs a deciding route, names a take-over only, and takenOver stays refused", tCodes(withRoutes(afterPush, takeRoute)).includes("pushed-decision") && tCodes(withRoutes({ ...afterPush, pushed: { ...afterPush.pushed, action: "drive" } }, approve)).includes("contribution-pushed")
+	&& tCodes(withRoutes({ ...afterPush, takenOver: true }, approve)).includes("contribution-takenOver"));
+writeFileSync(itemFile, JSON.stringify(withRoutes(toolBase, takeRoute)));
+r = cli(["put", "items", "octocat.tool.pr-7", itemFile]);
+check("gary put writes the item with its take-over", r.status === 0, r.stdout + r.stderr);
+
+r = cli(["own-pr", "locate", "octocat.tool.pr-7"]);
+check("locate finds the maintainer's clone of the repo for a take-over", r.status === 0 && json(r).takeOver === true && json(r).clone === TOOL && json(r).headRepo === "alice/tool" && json(r).refused === null, json(r));
+r = cli(["own-pr", "check", "octocat.tool.pr-7", "--sha", T1]);
+check("check reads the take-over from GitHub now", r.status === 0 && json(r).takeOver === true && json(r).headRepo === "alice/tool" && json(r).headRef === "feature" && json(r).headSha === T1, json(r));
+const takeAction = (id, extra = {}) => writeFileSync(join(BOARD, "actions", id + ".json"), JSON.stringify({ itemId: "octocat.tool.pr-7", action: "take_over", params: { mode: "push", ownRepo: true, headSha: T1, headRepo: "alice/tool", headRef: "feature" }, text: "x", status: "queued", createdAt: new Date().toISOString(), ...extra }));
+takeAction("take-0", { params: { mode: "push" } });
+takeAction("take-d", { action: "drive", params: { ownPr: true } });
+takeAction("take-1");
+const twd = (extra = [], envExtra = {}) => cli(["own-pr", "workdir", "octocat.tool.pr-7", "--sha", T1, ...extra], envExtra);
+check("workdir for a take-over needs a take-over request in a repo of yours", /no take-over in a repo of yours/.test(json(twd(["--request", "take-0"])).refused) && /no take_over request/.test(json(twd(["--request", "take-d"])).refused));
+cli(["focus", "start", "octocat.tool.pr-7", "--harness", "t3code", "--session", "s-tool"]);
+r = twd(["--focus-session", "s-tool"]);
+check("a focus session gets no worktree to push to someone else's PR", r.status === 3 && /never pushes to a PR of someone else/.test(json(r).refused), json(r));
+r = twd(["--request", "take-1"]);
+check("a take-over request waits while the PR is in focus", r.status === 3 && /in focus/.test(json(r).refused), json(r));
+cli(["focus", "end", "octocat.tool.pr-7"]);
+const refusedWith = (take, pattern) => {
+	ghWith(ownNode(), take);
+	const res = twd(["--request", "take-1"]);
+	ghWith();
+	return [res.status === 3 && pattern.test(json(res).refused ?? ""), json(res)];
+};
+check("workdir refuses a repo of someone else", ...refusedWith(takeNode({}, { owner: { __typename: "User", login: "bob" } }), /only in repos you own/));
+check("workdir refuses when GitHub names the maintainer as the author", ...refusedWith(takeNode({ author: { login: ME } }), /your own PR/));
+check("workdir refuses a closed PR", ...refusedWith(takeNode({ state: "CLOSED" }), /is closed/));
+check("workdir refuses a fork that allows no edits by maintainers", ...refusedWith(takeNode({ maintainerCanModify: false }), /does not allow edits/));
+check("workdir refuses a PR with sensitive files", ...refusedWith(takeNode({ files: ["src/a.js", ".claude/settings.json"] }), /must not work with: \.claude\/settings\.json/));
+const FORK_ROOTS = join(T, "fork-repos");
+mkdirSync(FORK_ROOTS);
+git(FORK_ROOTS, "clone", "-q", "https://github.com/alice/tool.git", "tool");
+const FORK_CLONE = join(FORK_ROOTS, "tool");
+const forkBefore = [git(FORK_CLONE, "worktree", "list", "--porcelain"), git(FORK_CLONE, "for-each-ref")];
+writeConfig({ checkoutRoots: [FORK_ROOTS] });
+r = cli(["own-pr", "locate", "octocat.tool.pr-7"]);
+check("locate for a take-over skips a clone of the contributor's fork and names no branch worktree", r.status === 0 && json(r).fresh === true && json(r).clone === join(STATE, "own-pr", "clones", "octocat-tool") && json(r).branchWorktree === null, json(r));
+r = twd(["--request", "take-1"]);
+check("workdir clones the base repo fresh for a take-over when no root holds it", r.status === 0 && json(r).fresh === true && json(r).clone === join(STATE, "own-pr", "clones", "octocat-tool") && git(json(r).worktree, "rev-parse", "HEAD") === T1
+	&& git(json(r).clone, "remote", "get-url", "origin").endsWith("octocat/tool.git"), json(r));
+check("the clone of the contributor's fork is untouched", JSON.stringify([git(FORK_CLONE, "worktree", "list", "--porcelain"), git(FORK_CLONE, "for-each-ref")]) === JSON.stringify(forkBefore));
+cli(["own-pr", "cleanup", "octocat.tool.pr-7", "--worktree", json(r).worktree]);
+writeConfig();
+r = twd(["--request", "take-1"]);
+const twdOut = json(r);
+const TWT = twdOut.worktree;
+check("workdir adds a detached worktree of the contributor's head from the maintainer's clone", r.status === 0 && TWT === join(STATE, "own-pr", "worktrees", "octocat.tool.pr-7") && twdOut.clone === TOOL && twdOut.headRepo === "alice/tool" && git(TWT, "rev-parse", "HEAD") === T1, twdOut);
+check("the maintainer's clone of the repo is untouched", JSON.stringify(toolState()) === JSON.stringify(toolBefore), [toolBefore, toolState()]);
+
+writeFileSync(join(TWT, "src", "a.js"), "export const a = 3;\n");
+git(TWT, "commit", "-qam", "Fix a");
+const TC1 = git(TWT, "rev-parse", "HEAD");
+const fork2 = join(REMOTES, "alice/tool.git");
+const tpush = (extra = [], envExtra = {}) => cli(["own-pr", "push", "octocat.tool.pr-7", "--worktree", TWT, "--sha", T1, ...extra], envExtra);
+r = tpush(["--focus-session", "s-tool"]);
+check("a focus session cannot push a take-over", r.status === 3 && /never pushes to a PR of someone else/.test(json(r).refused) && git(fork2, "rev-parse", "feature") === T1, json(r));
+writeFileSync(join(STATE, "control.json"), JSON.stringify({ paused: true }));
+r = tpush(["--request", "take-1"]);
+check("a paused instance pushes no take-over, exit 4", r.status === 4 && git(fork2, "rev-parse", "feature") === T1, json(r));
+writeFileSync(join(STATE, "control.json"), JSON.stringify({ paused: false }));
+writeConfig({ review: undefined });
+r = tpush(["--request", "take-1"]);
+check("a take-over without a local review pushes nothing", r.status === 3 && /has no local review/.test(json(r).refused) && git(fork2, "rev-parse", "feature") === T1, json(r));
+writeConfig({ review: { local: [{ kind: "cli", argv: [process.execPath, quiet] }] } });
+r = cli(["local-review", "pass", "octocat.tool.pr-7", "--base", T1, "--head", TC1, "--worktree", TWT, "--job", "take-1"]);
+check("the local review runs on the take-over's commit", r.status === 0 && json(r).findings === 0, json(r));
+ghWith(ownNode(), takeNode({ files: ["src/a.js", ".github/workflows/release.yml"] }));
+r = tpush(["--request", "take-1"]);
+check("a sensitive file on GitHub now refuses the push", r.status === 3 && /must not work with/.test(json(r).refused) && git(fork2, "rev-parse", "feature") === T1, json(r));
+ghWith(ownNode(), takeNode({ maintainerCanModify: false }));
+r = tpush(["--request", "take-1"]);
+check("a contributor who turned off edits by maintainers stops the push", r.status === 3 && /does not allow edits/.test(json(r).refused) && git(fork2, "rev-parse", "feature") === T1, json(r));
+ghWith();
+// The contributor pushes, but GitHub's head still names T1: only git can see that the push needs a force
+git(tseed, "commit", "-q", "--allow-empty", "-m", "Contributor's next commit");
+git(tseed, "push", "-q", "https://github.com/alice/tool.git", "HEAD:refs/heads/feature");
+r = tpush(["--request", "take-1"]);
+check("a branch that moved needs a force, and git refuses the push", r.status === 3 && /git refused the push/.test(json(r).refused) && git(fork2, "rev-parse", "feature") !== TC1, json(r));
+git(tseed, "push", "-q", "--force", "https://github.com/alice/tool.git", `${T1}:refs/heads/feature`);
+git(tseed, "reset", "-q", "--hard", T1);
+git(TWT, "checkout", "-q", "--detach", TMAIN);
+git(TWT, "commit", "-q", "--allow-empty", "-m", "Off the PR");
+r = cli(["own-pr", "push", "octocat.tool.pr-7", "--worktree", TWT, "--sha", T1, "--request", "take-1"]);
+check("a HEAD that does not build on the PR's head is refused, Gary never forces", r.status === 3 && /does not build on/.test(json(r).refused) && git(fork2, "rev-parse", "feature") === T1, json(r));
+git(TWT, "checkout", "-q", "--detach", TC1);
+r = tpush(["--request", "take-1", "--dry-run"]);
+check("a dry run names the push to the contributor's fork and sends nothing", r.status === 0 && json(r).invocation.command.includes("https://github.com/alice/tool.git") && json(r).invocation.command.includes("HEAD:refs/heads/feature") && !json(r).invocation.command.some((a) => /force/.test(a)) && git(fork2, "rev-parse", "feature") === T1, json(r));
+r = tpush(["--request", "take-1"]);
+check("the take-over pushes the new commit to the contributor's branch", r.status === 0 && json(r).takeOver === true && json(r).pushed === TC1 && git(fork2, "rev-parse", "feature") === TC1 && json(r).url === `https://github.com/octocat/tool/pull/7/commits/${TC1}`, json(r));
+check("the base repo got no branch and the maintainer's clone is still untouched", !git(join(REMOTES, "octocat/tool.git"), "branch", "--list").includes("feature") && JSON.stringify(toolState()) === JSON.stringify(toolBefore));
+takeAction("take-1", { status: "done" });
+check("a finished take-over request pushes nothing more", tpush(["--request", "take-1"]).status === 3);
+r = cli(["own-pr", "cleanup", "octocat.tool.pr-7", "--worktree", TWT]);
+check("cleanup removes the take-over's worktree and ref", r.status === 0 && !existsSync(TWT) && !git(TOOL, "for-each-ref", "refs/gary").length, json(r));
+
+// A second take-over on the same PR, on the head the first one made
+ghWith(ownNode(), takeNode({ headRefOid: TC1 }));
+git(tseed, "fetch", "-q", "https://github.com/alice/tool.git", "feature");
+git(tseed, "push", "-q", "--force", "https://github.com/octocat/tool.git", `${TC1}:refs/pull/7/head`);
+takeAction("take-2", { params: { mode: "push", ownRepo: true, headSha: TC1 } });
+r = cli(["own-pr", "workdir", "octocat.tool.pr-7", "--request", "take-2", "--sha", TC1]);
+check("a second take-over gets a new worktree on the new head", r.status === 0 && git(json(r).worktree, "rev-parse", "HEAD") === TC1, json(r));
+writeFileSync(join(TWT, "src", "a.js"), "export const a = 4;\n");
+git(TWT, "commit", "-qam", "Fix a again");
+const TC2 = git(TWT, "rev-parse", "HEAD");
+cli(["local-review", "pass", "octocat.tool.pr-7", "--base", TC1, "--head", TC2, "--worktree", TWT, "--job", "take-2"]);
+r = cli(["own-pr", "push", "octocat.tool.pr-7", "--worktree", TWT, "--sha", TC1, "--request", "take-2"]);
+check("the second take-over pushes too", r.status === 0 && git(fork2, "rev-parse", "feature") === TC2, json(r));
+takeAction("take-2", { status: "done", params: { mode: "push", ownRepo: true, headSha: TC1 } });
+cli(["own-pr", "cleanup", "octocat.tool.pr-7", "--worktree", TWT]);
+takeAction("take-0", { params: { mode: "push" }, status: "failed" });
+takeAction("take-d", { action: "drive", params: { ownPr: true }, status: "failed" });
+writeConfig();
+ghWith();
+
 // ---------- the server ----------
+
+const walkthrough = { why: "a stays 1.", what: "Bumps a.", how: [{ text: "Bump a", path: "src/a.js" }] };
+const pendingRoute = { id: "r2", type: "review", as: "me", title: "Request changes: one comment", text: "Please also handle the missing file.", params: { pending: true, event: "request_changes", comments: [], bodies: { request_changes: "Please also handle the missing file." } } };
+const toolItem = (extra = {}) => ({ ...withRoutes(toolBase, takeRoute, pendingRoute), reviewDepth: "full", reviewedSha: T1, walkthrough, ...extra });
+writeFileSync(join(BOARD, "items", "octocat.tool.pr-7.json"), JSON.stringify(toolItem()));
+const pr6 = JSON.parse(readFileSync(join(BOARD, "items", "other.lib.pr-6.json"), "utf8"));
+writeFileSync(join(BOARD, "items", "other.lib.pr-6.json"), JSON.stringify({ ...pr6, routes: [...pr6.routes, { ...takeRoute, id: "r2", recommended: false }] }));
 
 const child = spawn(process.execPath, [join(ROOT, "server", "server.mjs"), "--port", String(PORT)], { env: { ...env, FAKE_GH_CONTRIBUTIONS: ghData }, stdio: ["ignore", "ignore", "pipe"] });
 process.on("exit", () => child.kill("SIGTERM"));
@@ -277,12 +479,45 @@ try {
 	check("Focus on someone else's PR queues a focus request too", res.data.ok === true && queued().some((a) => a.action === "focus" && a.itemId === "other.lib.pr-6"), res.data);
 	res = await api("/api/action", { instance: "mine", action: "focus", itemId: "other.lib.pr-5" });
 	check("Focus on the own PR queues a focus request", res.data.ok === true && queued().some((a) => a.action === "focus" && a.itemId === "other.lib.pr-5"), res.data);
+
+	// A take-over in a repo of the maintainer's
+	const toolServed = served["octocat.tool.pr-7"];
+	check("someone else's PR in the maintainer's repo is served with its take-over as an agent route", toolServed?.takeOver?.eligible === true && toolServed.routes[0].actor === "agent" && toolServed.routes[0].ownRepo === true && toolServed.routes[0].type === "take_over" && toolServed.ownPr === undefined, toolServed?.routes);
+	check("a take-over stored outside the maintainer's repos is served unavailable, with the reason", served["other.lib.pr-6"].routes[1].actor === "unavailable" && /only in repos you own/.test(served["other.lib.pr-6"].takeOver?.reason), served["other.lib.pr-6"]);
+	res = await click("other.lib.pr-6", "r2");
+	check("the take-over click is refused outside the maintainer's repos", res.data.ok === false && res.data.readOnly === true && /only in repos you own/.test(res.data.result) && !queued().some((a) => a.action === "take_over"), res.data);
+	ghWith(ownNode(), takeNode({ maintainerCanModify: false }));
+	res = await click("octocat.tool.pr-7");
+	check("the click reads GitHub again and refuses what the snapshot still allowed", res.data.ok === false && /does not allow edits/.test(res.data.result) && !queued().some((a) => a.action === "take_over"), res.data);
+	ghWith();
+	cli(["focus", "start", "octocat.tool.pr-7", "--harness", "t3code", "--session", "s-tool"]);
+	res = await click("octocat.tool.pr-7");
+	check("a take-over waits while the PR is in focus", res.status === 409 && res.data.focus === true, res.data);
+	cli(["focus", "end", "octocat.tool.pr-7"]);
+	res = await click("octocat.tool.pr-7", "r1", { input: { decisions: [] } });
+	check("a take-over here takes no thread decisions", res.data.ok === false && /input of a take-over/.test(res.data.result), res.data);
+	res = await click("octocat.tool.pr-7", "r1", { text: "Handle a missing config file." });
+	const takeDoc = queued().find((a) => a.action === "take_over" && a.itemId === "octocat.tool.pr-7");
+	check("Take over queues one agent request with the head GitHub has now", res.data.ok === true && res.data.queued === true && /alice's branch under your login/.test(res.data.result) && takeDoc?.params?.ownRepo === true && takeDoc.params.mode === "push" && takeDoc.params.headSha === T1 && takeDoc.params.headRepo === "alice/tool" && takeDoc.params.headRef === "feature" && takeDoc.text === "Handle a missing config file.", [res.data, takeDoc]);
+	res = await click("octocat.tool.pr-7");
+	check("the same take-over does not queue twice", res.status === 409 && res.data.duplicate === true, res.data);
+	res = await api("/api/action", { instance: "mine", action: "pending_review", itemId: "octocat.tool.pr-7", routeId: "r2", draftHash: toolServed.routes[1].draftHash, text: "x", input: { commentIds: [] } });
+	check("the pending review waits while the take-over pushes", res.status === 409 && res.data.working === true, res.data);
+	writeFileSync(join(BOARD, "items", "octocat.tool.pr-7.json"), JSON.stringify(toolItem({ reviewedAt: new Date().toISOString() })));
+	const freshHash = async () => Object.fromEntries((await api("/api/state")).data.items.map((i) => [i.id, i]))["octocat.tool.pr-7"].routes[0].draftHash;
+	res = await api("/api/action", { instance: "mine", action: "take_over", itemId: "octocat.tool.pr-7", routeId: "r1", draftHash: await freshHash() });
+	check("a new take-over waits while the first one runs", res.status === 409 && res.data.working === true, res.data);
+	writeFileSync(join(BOARD, "actions", `${readdirSync(join(BOARD, "actions")).find((n) => n.endsWith(".json") && JSON.parse(readFileSync(join(BOARD, "actions", n), "utf8")).action === "take_over" && JSON.parse(readFileSync(join(BOARD, "actions", n), "utf8")).status === "queued")}`), JSON.stringify({ ...takeDoc, status: "done", finishedAt: new Date().toISOString() }));
+	res = await api("/api/action", { instance: "mine", action: "take_over", itemId: "octocat.tool.pr-7", routeId: "r1", draftHash: await freshHash() });
+	check("a second take-over on the same PR queues after the first one finished", res.data.ok === true && queued().filter((a) => a.action === "take_over").length === 1, res.data);
+	const pageWrite = await api("/api/db", { instance: "mine", op: "set", path: "actions/octocat.tool.pr-7-9", data: { itemId: "octocat.tool.pr-7", action: "take_over", status: "queued", createdAt: new Date().toISOString() } });
+	check("a page write of a take-over request is refused", pageWrite.status === 409 && pageWrite.data.readOnly === true, pageWrite);
 } finally {
 	child.kill("SIGTERM");
 }
 
 // A dry-run server answers a Drive with the push it would run and queues nothing
-for (const n of readdirSync(join(BOARD, "actions"))) if (/drive|focus/.test(readFileSync(join(BOARD, "actions", n), "utf8"))) writeFileSync(join(BOARD, "actions", n), JSON.stringify({ ...JSON.parse(readFileSync(join(BOARD, "actions", n), "utf8")), status: "done" }));
+for (const n of readdirSync(join(BOARD, "actions"))) if (/drive|focus|take_over/.test(readFileSync(join(BOARD, "actions", n), "utf8"))) writeFileSync(join(BOARD, "actions", n), JSON.stringify({ ...JSON.parse(readFileSync(join(BOARD, "actions", n), "utf8")), status: "done" }));
 writeFileSync(itemFile, JSON.stringify(withRoutes({ ...base, state: "Bob asked again.", reviewedAt: new Date().toISOString() }, drive)));
 cli(["put", "items", "other.lib.pr-5", itemFile]);
 const PORT2 = await freePort();
@@ -298,6 +533,10 @@ try {
 	const before2 = queued().length;
 	const res = await (await fetch(`http://127.0.0.1:${PORT2}/api/action`, { method: "POST", headers: { "X-Board-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ instance: "mine", action: "drive", itemId: "other.lib.pr-5", routeId: "r1", draftHash: route.draftHash }) })).json();
 	check("a dry run answers a Drive with the push and queues nothing", res.ok === true && res.result?.dryRun === true && queued().length === before2, res);
+	writeFileSync(join(BOARD, "items", "octocat.tool.pr-7.json"), JSON.stringify(toolItem({ reviewedAt: new Date(Date.now() + 1000).toISOString() })));
+	const toolRoute = (await (await fetch(`http://127.0.0.1:${PORT2}/api/state`, { headers: { "X-Board-Token": TOKEN } })).json()).items.find((i) => i.id === "octocat.tool.pr-7").routes[0];
+	const dryTake = await (await fetch(`http://127.0.0.1:${PORT2}/api/action`, { method: "POST", headers: { "X-Board-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ instance: "mine", action: "take_over", itemId: "octocat.tool.pr-7", routeId: "r1", draftHash: toolRoute.draftHash }) })).json();
+	check("a dry run answers a take-over with the push to the contributor's fork and queues nothing", dryTake.ok === true && dryTake.result?.dryRun === true && dryTake.result.invocations[0].command.includes("https://github.com/alice/tool.git") && queued().length === before2, dryTake);
 } finally {
 	dry.kill("SIGTERM");
 	removeDir(T);

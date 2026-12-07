@@ -26,7 +26,8 @@
 //                          as done needs FAKE_GH_WRITES and appends `{ notificationDone: id }` there. `reviewTargets:
 //                          { "owner/name#n": { …PR node, files: [{ filename, patch }] } }` answers the read before a pending
 //                          review (PendingReviewTarget) and the PR's changed files. `ownPrs: { "owner/name#n": node }`
-//                          answers the read of the maintainer's own PR (ContributionsOwnPr), its branch and its commits
+//                          answers the read of the maintainer's own PR (ContributionsOwnPr), its branch and its commits.
+//                          `takeOvers` answers the read before a take-over, see below
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
 import * as gh from "../fixtures/github.mjs";
@@ -179,6 +180,19 @@ if (query.includes("query PendingReviewTarget")) {
 	const data = process.env.FAKE_GH_CONTRIBUTIONS ? JSON.parse(readFileSync(process.env.FAKE_GH_CONTRIBUTIONS, "utf8")) : {};
 	const { files, ...node } = data.reviewTargets?.[`${v.owner}/${v.name}#${v.number}`] ?? {};
 	out({ data: { repository: { pullRequest: Object.keys(node).length ? node : null } } });
+}
+// `takeOvers: { "owner/name#n": { nameWithOwner, viewerPermission, owner, pullRequest: { …, files: ["path"] } } }` answers
+// the read before a take-over (ContributionsTakeOver), with the changed paths paged by 100
+if (query.includes("query ContributionsTakeOver")) {
+	const data = process.env.FAKE_GH_CONTRIBUTIONS ? JSON.parse(readFileSync(process.env.FAKE_GH_CONTRIBUTIONS, "utf8")) : {};
+	const repo = data.takeOvers?.[`${v.owner}/${v.name}#${v.number}`];
+	if (!repo) out({ data: { repository: null } });
+	const { files = [], ...pr } = repo.pullRequest ?? {};
+	const from = v.after ? Number(v.after) : 0;
+	const nodes = files.slice(from, from + 100).map((path) => ({ path }));
+	const end = from + nodes.length;
+	const page = { totalCount: pr.filesTotal ?? files.length, pageInfo: { hasNextPage: end < files.length, endCursor: String(end) }, nodes };
+	out({ data: { repository: { ...repo, pullRequest: repo.pullRequest ? { ...pr, files: page } : null } } });
 }
 if (query.includes("query ContributionsOwnPr")) {
 	const data = process.env.FAKE_GH_CONTRIBUTIONS ? JSON.parse(readFileSync(process.env.FAKE_GH_CONTRIBUTIONS, "utf8")) : {};

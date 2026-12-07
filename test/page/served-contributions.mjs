@@ -1,6 +1,7 @@
 // A maintainer instance and a contributions instance on one server: the contributions tab names the repo in every
 // row, FYI items join the three groups with their own chip, Got it hides one until there is news, the dialog shows
-// no control that would need a profile or a bot, and only the maintainer's own PR gets Drive and Focus.
+// no control that would need a profile or a bot, only the maintainer's own PR gets Drive and a Focus that pushes, and a
+// PR of someone else in a repo the maintainer owns gets a take-over card.
 // Needs Chrome or Chromium. CHROME names the binary, default google-chrome.
 import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,7 +21,11 @@ const ago = (h) => new Date(Date.now() - h * 3600000).toISOString();
 // The allowed repos of a contributions instance come from its snapshot
 // The maintainer's own PR other/lib#7 may get Drive and Focus: their login can push to its branch, and only they committed
 const ownPr = { headRepo: "octocat/lib", headRef: "fix-sha", pushable: true, foreign: null };
-writeFileSync(join(MINE, "state", "snapshot.json"), JSON.stringify({ fetchedAt: ago(0), items: { ...Object.fromEntries(["other/lib", "third/app", "acme/widgets"].map((repo, i) => [`x${i}`, { repo, updatedAt: ago(1) }])), "other.lib.pr-7": { repo: "other/lib", author: "octocat", githubState: "open", headSha: "b".repeat(40), headRef: "fix-sha", ownPr } } }));
+// alice's PRs in the maintainer's repo octocat/tool: #9 may be taken over, #10 changes an agent instruction file
+const takeOver = (extra = {}) => ({ owns: true, headRepo: "alice/tool", headRef: "feature", pushable: true, filesChecked: true, sensitiveFiles: [], sensitiveFileCount: 0, ...extra });
+writeFileSync(join(MINE, "state", "snapshot.json"), JSON.stringify({ fetchedAt: ago(0), items: { ...Object.fromEntries(["other/lib", "third/app", "acme/widgets"].map((repo, i) => [`x${i}`, { repo, updatedAt: ago(1) }])), "other.lib.pr-7": { repo: "other/lib", author: "octocat", githubState: "open", headSha: "b".repeat(40), headRef: "fix-sha", ownPr },
+	"octocat.tool.pr-9": { repo: "octocat/tool", author: "alice", githubState: "open", headSha: "c".repeat(40), headRef: "feature", takeOver: takeOver() },
+	"octocat.tool.pr-10": { repo: "octocat/tool", author: "alice", githubState: "open", headSha: "d".repeat(40), headRef: "docs", takeOver: takeOver({ sensitiveFiles: ["AGENTS.md"], sensitiveFileCount: 1 }) } } }));
 const base = (repo, kind, number, extra) => ({ repo, kind, number, title: `Probe ${repo}#${number}`, url: `https://github.com/${repo}/${kind === "pr" ? "pull" : kind === "issue" ? "issues" : "discussions"}/${number}`, author: "carol", authorType: "contributor", reviewDepth: "quick", reviewedAt: ago(1), state: "Dave fixed it in 2.0.", ...extra });
 const put = (home, id, doc) => writeFileSync(join(home, "state", "board", "items", id + ".json"), JSON.stringify(doc));
 put(MINE, "other.lib.issue-4", base("other/lib", "issue", 4, { category: "fyi", effortMinutes: 1, newsAt: ago(2), authorType: "maintainer" }));
@@ -28,6 +33,10 @@ put(MINE, "other.lib.issue-6", base("other/lib", "issue", 6, { category: "fyi", 
 put(MINE, "third.app.disc-2", base("third/app", "discussion", 2, { category: "fyi", effortMinutes: 15, newsAt: ago(2), state: "A long thread found the root cause." }));
 put(MINE, "other.lib.pr-5", base("other/lib", "pr", 5, { category: "unblock", effortMinutes: 5, priority: 1, hint: "Review: looks good", state: "Alice asked for your review.", routes: [{ id: "r1", type: "review", as: "me", title: "Review: looks good", recommended: true, text: "Looks good to me.", params: { event: "approve" } }] }));
 put(MINE, "other.lib.pr-7", base("other/lib", "pr", 7, { author: "octocat", authorType: "maintainer", category: "act", effortMinutes: 5, priority: 2, hint: "Drive: verify the download against its SHA", state: "Bob asked to verify the Typst download.", routes: [{ id: "r1", type: "drive", as: "agent", title: "Drive: verify the download against its SHA", recommended: true, text: "Check the SHA-256 of the archive before unpacking it." }, { id: "r2", type: "reply", as: "me", title: "Reply: on it", text: "On it." }] }));
+const takeCard = { id: "r2", type: "take_over", as: "agent", title: "Take over: fix the two findings", text: "Handle a missing config file. Rename b to count." };
+const reviewCard = { id: "r1", type: "review", as: "me", title: "Request changes: two findings", recommended: true, text: "Two things before this can go in.", params: { event: "request_changes" } };
+put(MINE, "octocat.tool.pr-9", base("octocat/tool", "pr", 9, { author: "alice", category: "unblock", effortMinutes: 10, priority: 3, hint: reviewCard.title, state: "The review found two problems.", routes: [reviewCard, takeCard] }));
+put(MINE, "octocat.tool.pr-10", base("octocat/tool", "pr", 10, { author: "alice", category: "unblock", effortMinutes: 10, priority: 4, hint: reviewCard.title, state: "The review found a problem.", routes: [reviewCard, takeCard] }));
 put(WIDGETS_HOME, "issue-12", { kind: "issue", number: 12, repo: "acme/widgets", title: "Widgets issue", url: "https://github.com/acme/widgets/issues/12", author: "someone", authorType: "contributor", category: "unblock", priority: 0, effortMinutes: 5, reviewDepth: "full", reviewedAt: ago(1), state: "s", hint: "Reply: thanks", routes: [{ id: "r1", type: "reply", as: "me", title: "Reply: thanks", recommended: true, text: "Thanks!" }] });
 const PAGE = join(DIR, "page.html");
 cpSync(process.env.BOARD_HTML ?? join(ROOT, "board", "board.html"), PAGE);
@@ -68,7 +77,7 @@ try {
 	await cmd("Page.navigate", { url: `http://127.0.0.1:${PORT}/` });
 	ok("the contributions instance is a tab of its own, titled by its config", await until(`[...document.querySelectorAll("#tabs .tab")].map((b) => b.textContent).join() === "All,Contributions,widgets"`));
 	await ev(`[...document.querySelectorAll("#tabs .tab")].find((b) => b.textContent === "Contributions").click();`);
-	ok("contributions tab: its rows only, each with owner/name#number and no number column", await until(`[...document.querySelectorAll("#board .row")].length === 4 && [...document.querySelectorAll("#board .row")].every((r) => /^(other\\/lib|third\\/app)#\\d+$/.test(r.querySelector(".r-ref")?.textContent ?? "") && getComputedStyle(r.querySelector(".r-num")).display === "none")`));
+	ok("contributions tab: its rows only, each with owner/name#number and no number column", await until(`[...document.querySelectorAll("#board .row")].length === 6 && [...document.querySelectorAll("#board .row")].every((r) => /^(other\\/lib|third\\/app|octocat\\/tool)#\\d+$/.test(r.querySelector(".r-ref")?.textContent ?? "") && getComputedStyle(r.querySelector(".r-num")).display === "none")`));
 	ok("an FYI item carries the FYI chip", await ev(`return ${rowOf("other.lib.issue-4")}?.querySelector(".r-cat .cat")?.className === "cat cat-fyi" && ${rowOf("other.lib.issue-4")}.querySelector(".r-cat .cat").textContent === "FYI";`));
 	ok("a short FYI lands in Quick & Easy, a long read in When you have time", (await ev(`return ${groupOf("other.lib.issue-4")};`)) === "group-quick" && (await ev(`return ${groupOf("third.app.disc-2")};`)) === "group-later");
 	ok("FYI has no group of its own", (await ev(`return [...document.querySelectorAll("section.group")].map((g) => g.id).join();`)) === "group-quick,group-after,group-later");
@@ -104,6 +113,21 @@ try {
 	ok("the Drive card has its instructions in an editor and the button Drive", await until(`[...document.querySelectorAll("#d-routes .card.open .card-actions button")].some((b) => b.textContent.trim().endsWith("Drive")) && document.querySelector("#d-routes .card.open textarea")?.value === "Check the SHA-256 of the archive before unpacking it."`));
 	ok("the Drive card says it pushes under your login and posts nothing, without Copilot rounds", await ev(`const t = document.querySelector("#d-routes .card.open").textContent; return /pushes it to your PR's branch under your login/.test(t) && /posts nothing/.test(t) && !/Rounds|Copilot/.test(t);`));
 	ok("no card opens GitHub for the change", await ev(`return ![...document.querySelectorAll("#d-routes .card")].some((c) => /^Change/.test(c.querySelector(".card-head")?.textContent ?? ""));`));
+	await ev(`document.getElementById("d-close").click();`);
+
+	// Someone else's PR in a repo the maintainer owns: a take-over card next to the review
+	await ev(`openDetail("mine/octocat.tool.pr-9");`);
+	await until(`document.getElementById("detail").open`);
+	await ev(`[...document.querySelectorAll("#d-routes .card-head")].find((b) => /^Take over/.test(b.textContent))?.click();`);
+	ok("the take-over card has its instructions in an editor and the button Take over", await until(`[...document.querySelectorAll("#d-routes .card.open .card-actions button")].some((b) => b.textContent.trim().endsWith("Take over")) && document.querySelector("#d-routes .card.open textarea")?.value === "Handle a missing config file. Rename b to count."`));
+	ok("the Take over button's tooltip says an agent pushes to alice's branch under your login", await ev(`const b = [...document.querySelectorAll("#d-routes .card.open .card-actions button")].find((x) => x.textContent.trim().endsWith("Take over")); return b.title === "An agent changes this PR and pushes commits to alice's branch under your GitHub login";`));
+	ok("the card says it runs no code and posts nothing, without thread decisions or a later drive", await ev(`const c = document.querySelector("#d-routes .card.open"); const t = c.textContent; return /pushes its commits to alice's branch under your login/.test(t) && /runs no code from the branch and posts nothing/.test(t) && !c.querySelector(".decisions") && !/keeps driving|Commits as/.test(t);`));
+	ok("the editor is required: its label is not optional", await ev(`const ta = document.querySelector("#d-routes .card.open textarea"); return document.querySelector(\`#d-routes .card.open label.card-label[for="\${ta.id}"]\`)?.textContent === "Instructions for the agent";`));
+	ok("Focus on someone else's PR still pushes nothing", await ev(`const b = document.querySelector('#d-foot [aria-label="Focus"]'); return b.hidden === false && /pushes nothing/.test(b.title);`));
+	await ev(`document.getElementById("d-close").click();`);
+	await ev(`openDetail("mine/octocat.tool.pr-10");`);
+	await until(`document.getElementById("detail").open`);
+	ok("a PR with an agent instruction file shows no take-over card", await until(`document.querySelectorAll("#d-routes .card").length === 1 && ![...document.querySelectorAll("#d-routes .card-head")].some((b) => /^Take over/.test(b.textContent))`));
 	await ev(`document.getElementById("d-close").click();`);
 
 	// An FYI item: one Got it, then it leaves until the routine reports news

@@ -26,11 +26,11 @@ import { endFocus, focusDir, focusHold, isHeld, readFocuses, safeLink } from "..
 import { ORIGIN_QUIET_MS, lastActive, readOrigins, resumeCommand, shortDir } from "../scripts/lib/origins.mjs";
 import { INSTANCE_NAME, ROOT, TAB_ICON_MAX_BYTES, tabIconFile, allowedRepo, instanceDir, instanceNames, instanceSettingsFiles, instancesDir, itemRef, loadInstance, rootConfig, rootStateDir, withInstance } from "../scripts/lib/config.mjs";
 import { linkEscalated } from "../scripts/lib/escalation.mjs";
-import { READ_ONLY_MESSAGE, accountMode, clearNotification, createPendingReview, postEscalateCommand } from "../scripts/lib/gh.mjs";
+import { READ_ONLY_MESSAGE, accountMode, clearNotification, createPendingReview, graphql, postEscalateCommand } from "../scripts/lib/gh.mjs";
 import { commentLineProblem, pendingRoute, pendingRouteProblems, readReviewDrafts, recordClickStart, requestOf, reviewDraftState, servedWalkthrough } from "../scripts/lib/review-drafts.mjs";
 import { PAUSED_MESSAGE, isPaused } from "../scripts/lib/control.mjs";
 import { CHAT_ID, activeChat, addUserMessage, archiveActive, chatDir, masterState, readChat } from "../scripts/lib/chat.mjs";
-import { ownPrRefusal } from "../scripts/lib/own-pr.mjs";
+import { ownPrRefusal, readTakeOver, takeOverRefusalFor } from "../scripts/lib/own-pr.mjs";
 import { localReviewDir, servedLocalReview } from "../scripts/lib/local-review.mjs";
 import { activeReviewBots, botCommandHit, botCommandTexts } from "../scripts/lib/review-bots.mjs";
 import { checkFresh } from "../scripts/lib/guard.mjs";
@@ -48,8 +48,8 @@ const IN_FOCUS = [409, { ok: false, result: "This item is in focus. Gary starts 
 // `FAILED_FOCUS_MS` sets how long a failed focus request shows on its item
 const FAILED_FOCUS_MS = 24 * 3600000;
 const UNKNOWN_INSTANCE = "Unknown instance.";
-// The only actions a contributions instance takes besides a route click and Focus on the maintainer's own PR.
-// Every other click would write to GitHub, push or need a checkout
+// The only actions a contributions instance takes besides Focus, the review draft clicks, Drive on the maintainer's own PR
+// and a take-over in a repo the maintainer owns. Every other click would write to GitHub, push or need a checkout
 const CONTRIBUTION_ACTIONS = new Set(["got_it", "reanalyze", "dismiss_route", "accept_proposal", "dismiss_proposal"]);
 const READ_ONLY = [200, { ok: false, result: READ_ONLY_MESSAGE, readOnly: true }];
 // The verdicts as GitHub names them in its "Submit review" form
@@ -96,15 +96,16 @@ function discussionCategoryOf(item) {
 	return typeof c === "string" ? c : null;
 }
 
-function routesOf(item) {
+/** The item's routes as served. `kind` is the instance's kind: a contributions instance serves its routes as stored. */
+function routesOf(item, kind) {
 	const stored = Array.isArray(item?.routes) ? item.routes.filter((r) => r && typeof r === "object" && typeof r.id === "string" && r.id) : [];
-	return stored.map((r) => servedRoute(r, item));
+	return kind === "contributions" ? stored : stored.map((r) => servedRoute(r, item));
 }
 
 /** The item's hint as served. It follows the title of a recommended route that is served under another type. */
-function servedHint(item) {
+function servedHint(item, kind) {
 	const stored = Array.isArray(item?.routes) ? item.routes.find((r) => r?.recommended === true) : undefined;
-	if (!stored || stored.title !== item.hint) return item.hint;
+	if (!stored || stored.title !== item.hint || kind === "contributions") return item.hint;
 	return servedRoute(stored, item).title;
 }
 
@@ -953,6 +954,7 @@ export async function startBoardServer({
 	}
 
 	const modeOf = (name) => settingsOf(name).mode ?? "none";
+	const kindOf = (name) => settingsOf(name).instance?.kind ?? "maintainer";
 
 	/**
 	 * The agent work in progress per item: unexpired claims, queued or claimed agent requests, and drives that wait
@@ -1131,6 +1133,14 @@ export async function startBoardServer({
 			const refused = ownPrRefusal(data, fixSources.snapshot[id], instance.config.me);
 			return refused ? { eligible: false, reason: refused } : { eligible: true };
 		};
+		// Someone else's PR in a repo the maintainer owns, or one with a stored take-over: whether a take-over may push to it
+		const takeOverOf = (id, data) => {
+			if (instance.kind !== "contributions" || data.kind !== "pr" || String(data.author ?? "").toLowerCase() === String(instance.config.me).toLowerCase()) return null;
+			const entry = fixSources.snapshot[id];
+			if (entry?.takeOver?.owns !== true && !routesOf(data, instance.kind).some((r) => r.type === "take_over")) return null;
+			const refused = takeOverRefusalFor(data, entry, instance.config.me);
+			return refused ? { eligible: false, reason: refused } : { eligible: true };
+		};
 		const autoReviewOf = (id, data) => (data.kind === "pr" ? autoReviewState(data, autoReviews[id], fixSources.snapshot[id]) : null);
 		const categoryOf = (id, data) => (data.kind === "discussion" && typeof data.discussionCategory !== "string" ? fixSources.snapshot[id]?.category : undefined);
 		// The snapshot is fresher than the item for these: a milestone or a project date changes without touching the thread
@@ -1181,13 +1191,14 @@ export async function startBoardServer({
 			...(localReviews.has(id) && { localReview: localReviews.get(id) }),
 			...(reviewDraftOf(id, data) && { reviewDraft: reviewDraftOf(id, data) }),
 			...(ownPrOf(id, data) && { ownPr: ownPrOf(id, data) }),
+			...(takeOverOf(id, data) && { takeOver: takeOverOf(id, data) }),
 			...(servedWalkthrough(data) && { walkthrough: servedWalkthrough(data) }),
 			...(working.has(id) && { working: working.get(id) }),
 			...(fixOf(id, data) && { fix: fixOf(id, data) }),
-			...(typeof data.hint === "string" && { hint: servedHint(data) }),
+			...(typeof data.hint === "string" && { hint: servedHint(data, instance.kind) }),
 			// Every finding is served with the key the maintainer's answers name it by
 			...(Array.isArray(data.findings) && { findings: data.findings.map((f, i) => (isObject(f) ? { ...f, key: findingKey(f, i) } : f)) }),
-			routes: routesOf(data).map((route) => {
+			routes: routesOf(data, instance.kind).map((route) => {
 				const hash = draftHash(route, data);
 				const key = `${name}|${id}|${route.id}|${hash}`;
 				const ran = clicked.get(key) ?? (doneKeys.has(key) ? { status: "done", result: "", finishedAt: null } : undefined);
@@ -1199,7 +1210,10 @@ export async function startBoardServer({
 				// Serve the mark only for the draft the maintainer used
 				const mark = opened[id]?.[route.id];
 				const used = mark?.draftHash === hash && typeof mark.at === "string" ? { opened: { at: mark.at } } : {};
-				const actor = instance.kind === "contributions" && route.type === "drive" ? { actor: ownPrOf(id, data)?.eligible ? "agent" : "unavailable", ownPr: true } : servedActor(route, mode);
+				const actor = instance.kind !== "contributions" ? servedActor(route, mode)
+					: route.type === "drive" ? { actor: ownPrOf(id, data)?.eligible ? "agent" : "unavailable", ownPr: true }
+					: route.type === "take_over" ? { actor: takeOverOf(id, data)?.eligible ? "agent" : "unavailable", ownRepo: true }
+					: servedActor(route, mode);
 				return { ...route, ...actor, draftHash: hash, done: ran, refused: ran ? undefined : refusals.get(key), ...used, ...parts };
 			}),
 			instance: name,
@@ -1462,7 +1476,7 @@ export async function startBoardServer({
 		const file = openedFile(name);
 		await withLock(docLocks, file, async () => {
 			const all = await readOpened(name);
-			const hashes = new Map(routesOf(item).map((r) => [r.id, draftHash(r, item)]));
+			const hashes = new Map(routesOf(item, kindOf(name)).map((r) => [r.id, draftHash(r, item)]));
 			const kept = Object.entries(isObject(all[itemId]) ? all[itemId] : {}).filter(([id, o]) => hashes.get(id) === o?.draftHash);
 			await writeAtomic(file, { ...all, [itemId]: { ...Object.fromEntries(kept), [route.id]: { at: new Date().toISOString(), draftHash: hashes.get(route.id), text } } });
 		});
@@ -1483,6 +1497,7 @@ export async function startBoardServer({
 		if (body.action === "prepare_review") return handlePrepareReview(name, body);
 		if (body.action === "pending_review") return handlePendingReview(name, body);
 		if (settings?.kind === "contributions" && body.action === "drive") return handleOwnDrive(name, body);
+		if (settings?.kind === "contributions" && body.action === "take_over") return handleOwnRepoTakeOver(name, body);
 		// Every thread of a contributions instance takes a focus. `gary focus brief` decides whether its session may push
 		if (settings?.kind === "contributions" && body.action === "focus") return handleFocus(name, body);
 		if (settings?.kind === "contributions" && !CONTRIBUTION_ACTIONS.has(body.action)) return READ_ONLY;
@@ -1501,7 +1516,7 @@ export async function startBoardServer({
 		}
 		return withLock(actionLocks, `${name}/${itemId}`, async () => {
 			const item = await readJson(itemFile(name, itemId));
-			const route = item && routesOf(item).find((r) => r.id === routeId);
+			const route = item && routesOf(item, kindOf(name)).find((r) => r.id === routeId);
 			if (!route) return outdated;
 			if (!allowedRepo(name, item.repo)) {
 				return [200, { ok: false, result: typeof item.repo === "string" ? `${item.repo} is not a repository of instance ${name}. Nothing was sent.` : "The item names no repository. Nothing was sent." }];
@@ -1905,7 +1920,7 @@ export async function startBoardServer({
 			else delete next.ciOptionalFailing;
 			if (entry.facts?.lastEventUrl) next.lastEventUrl = entry.facts.lastEventUrl;
 			if (cur.kind === "discussion" && typeof entry.category === "string") next.discussionCategory = entry.category;
-			if (isObject(cur.handled)) next.handled = { ...cur.handled, verified: verify(cur, cur.handled, entry, state) };
+			if (isObject(cur.handled)) next.handled = { ...cur.handled, verified: verify(cur, cur.handled, entry, state, kindOf(name)) };
 			await writeAtomic(file, next);
 		});
 		if (!next) return [200, { ok: false, result: OUTDATED, outdated: true }];
@@ -1950,12 +1965,12 @@ export async function startBoardServer({
 	}
 
 	/** What GitHub shows since the maintainer handled the item. */
-	function verify(item, handled, entry, state) {
+	function verify(item, handled, entry, state, kind) {
 		if (state === "closed" || state === "merged") return state;
 		const since = Date.parse(handled.at);
 		const ours = (entry.facts?.timeline ?? []).some((e) => e.side === "us" && e.kind !== "opened" && Date.parse(e.at) > since);
 		if (ours) return "commented";
-		const route = routesOf(item).find((r) => r.id === handled.routeId);
+		const route = routesOf(item, kind).find((r) => r.id === handled.routeId);
 		const wanted = route?.type === "chore" && route.params?.action === "label" ? route.params : route?.params?.alsoLabel;
 		if (isObject(wanted)) {
 			const has = new Set((entry.labels ?? []).map((l) => l.toLowerCase()));
@@ -1980,7 +1995,7 @@ export async function startBoardServer({
 		if (body.text !== undefined) return [400, { ok: false, result: `The ${part} button sends no text.` }];
 		return withLock(actionLocks, `${name}/${itemId}`, async () => {
 			const item = await readJson(itemFile(name, itemId));
-			const route = item && routesOf(item).find((r) => r.id === routeId);
+			const route = item && routesOf(item, kindOf(name)).find((r) => r.id === routeId);
 			if (!route) return outdated;
 			const params = def.params(route);
 			if (!params) return [200, { ok: false, result: def.none }];
@@ -2037,7 +2052,7 @@ export async function startBoardServer({
 
 	/** Logs where a clicked route deviates from the agent's proposal. Call only after the click passed every check. */
 	function logRouteDecisions(name, itemId, item, route, draft, input, agent) {
-		const routes = routesOf(item);
+		const routes = routesOf(item, kindOf(name));
 		const recommended = routes.find((r) => r.recommended === true);
 		const brief = (r) => ({ type: r.type, title: r.title ?? "" });
 		if (recommended && recommended !== route) decide(name, "chose_alternative", itemId, item, { recommended: brief(recommended), chosen: brief(route) });
@@ -2091,9 +2106,9 @@ export async function startBoardServer({
 			return [400, { ok: false, result: `text must be a string of at most ${MAX_TEXT} characters.` }];
 		}
 		const item = await readJson(itemFile(name, itemId));
-		const route = item && routesOf(item).find((r) => r.id === routeId);
+		const route = item && routesOf(item, kindOf(name)).find((r) => r.id === routeId);
 		if (!route) return [200, { ok: false, result: OUTDATED, outdated: true }];
-		const recommended = routesOf(item).find((r) => r.recommended === true);
+		const recommended = routesOf(item, kindOf(name)).find((r) => r.recommended === true);
 		const brief = (r) => ({ type: r.type, title: r.title ?? "" });
 		if (recommended && recommended !== route) await decide(name, "chose_alternative", itemId, item, { recommended: brief(recommended), chosen: brief(route) });
 		const drafted = typeof route.text === "string" ? route.text : "";
@@ -2185,7 +2200,7 @@ export async function startBoardServer({
 			const file = itemFile(name, itemId);
 			const done = await withLock(docLocks, file, async () => {
 				const item = await readJson(file);
-				const route = item && routesOf(item).find((r) => r.id === routeId);
+				const route = item && routesOf(item, kindOf(name)).find((r) => r.id === routeId);
 				if (!route) return null;
 				const at = new Date().toISOString();
 				const remaining = item.routes.filter((r) => r?.id !== route.id);
@@ -2316,7 +2331,7 @@ export async function startBoardServer({
 		if (text !== undefined && (typeof text !== "string" || text.length > MAX_TEXT)) return [400, { ok: false, result: `text must be a string of at most ${MAX_TEXT} characters.` }];
 		return withLock(actionLocks, `${name}/${itemId}`, async () => {
 			const stored = await readJson(itemFile(name, itemId));
-			const route = stored && routesOf(stored).find((r) => r.id === routeId);
+			const route = stored && routesOf(stored, kindOf(name)).find((r) => r.id === routeId);
 			if (!route) return outdated;
 			if (route.type !== "drive") return READ_ONLY;
 			const target = await ownPrTarget(name, itemId);
@@ -2343,6 +2358,62 @@ export async function startBoardServer({
 			doneKeys.add(key);
 			await setHandled(name, itemId, route, null);
 			return [200, { ok: true, result: "Queued. An agent makes the change and pushes it to your PR's branch.", queued: true }];
+		});
+	}
+
+	/**
+	 * "Take over" on someone else's PR in a repo the maintainer owns, in a contributions instance: queues an agent that
+	 * makes the change of the route's text and pushes it to the PR's head branch under the maintainer's own login.
+	 * The snapshot and a fresh read of the PR from GitHub must both allow it. A dry run queues nothing.
+	 */
+	async function handleOwnRepoTakeOver(name, body) {
+		const { itemId, routeId, text, input } = body;
+		const outdated = [200, { ok: false, result: OUTDATED, outdated: true }];
+		if (typeof itemId !== "string" || !ITEM_ID.test(itemId) || typeof routeId !== "string") return outdated;
+		if (text !== undefined && (typeof text !== "string" || text.length > MAX_TEXT)) return [400, { ok: false, result: `text must be a string of at most ${MAX_TEXT} characters.` }];
+		return withLock(actionLocks, `${name}/${itemId}`, async () => {
+			const item = await readJson(itemFile(name, itemId));
+			const route = item && routesOf(item, kindOf(name)).find((r) => r.id === routeId);
+			if (!route) return outdated;
+			if (route.type !== "take_over") return READ_ONLY;
+			if (!allowedRepo(name, item.repo)) return [200, { ok: false, result: "The item names no thread of this instance." }];
+			const { instance } = settingsOf(name);
+			const me = instance.config.me;
+			const entry = (await withInstance(name, () => readSnapshotItems()))[itemId];
+			const refusal = takeOverRefusalFor(item, entry, me);
+			if (refusal) return [200, { ok: false, result: refusal, readOnly: true }];
+			const p = isObject(route.params) ? route.params : {};
+			if (route.as !== "agent" || Object.keys(p).some((k) => k !== "mode") || (p.mode ?? "push") !== "push") return [200, { ok: false, result: "A take-over here pushes to the PR's branch. This card asks for something else, so nothing was queued." }];
+			const hash = draftHash(route, item);
+			if (body.draftHash !== hash) return outdated;
+			const key = `${name}|${itemId}|${routeId}|${hash}`;
+			if (doneKeys.has(key) || clickedByKey(name, await readCollection(name, "actions")).has(key)) {
+				return [409, { ok: false, result: "This route already ran. The board shows its result.", duplicate: true }];
+			}
+			if (focusHold(itemId, name)) return IN_FOCUS;
+			if (await busyWith(name, itemId, "push")) return [409, { ok: false, result: "The agent is already changing this PR.", working: true }];
+			const draft = typeof text === "string" ? text : typeof route.text === "string" ? route.text : "";
+			if (!draft.trim()) return [200, { ok: false, result: "A take-over needs a text that says what to change." }];
+			if (input !== undefined && input !== null && !(isObject(input) && !Object.keys(input).length)) return [200, { ok: false, result: "input of a take-over in a repo of yours is empty." }];
+			let live;
+			try {
+				live = await withInstance(name, () => readTakeOver(graphql, { repo: item.repo, number: item.number, me }));
+			} catch (e) {
+				return [200, { ok: false, result: `PR #${item.number} could not be read from GitHub, so nothing was queued: ${e.message}` }];
+			}
+			if (!live.node) return [200, { ok: false, result: `PR #${item.number} could not be read from ${item.repo}. Nothing was queued.` }];
+			const liveRefusal = takeOverRefusalFor({ ...item, author: live.node.author?.login ?? "ghost" }, { author: live.node.author?.login ?? "ghost", githubState: String(live.node.state).toLowerCase(), takeOver: live.facts }, me);
+			if (liveRefusal) return [200, { ok: false, result: liveRefusal, readOnly: true }];
+			const { headRepo, headRef } = live.facts;
+			if (dryRun) return [200, { ok: true, result: { dryRun: true, invocations: [{ command: ["git", "push", `https://github.com/${headRepo}.git`, `HEAD:refs/heads/${headRef}`] }] } }];
+			logRouteDecisions(name, itemId, item, route, draft, {}, true);
+			await logClick(name, itemId, {
+				routeId, route: route.type, draftHash: hash, edited: draft !== (route.text ?? ""), createdAt: new Date().toISOString(),
+				action: "take_over", params: { mode: "push", ownRepo: true, headSha: live.node.headRefOid ?? null, headRepo, headRef }, text: draft, status: "queued", via: "queue", finishedAt: null, result: "",
+			});
+			doneKeys.add(key);
+			await setHandled(name, itemId, route, null);
+			return [200, { ok: true, result: `Queued. An agent changes the PR and pushes its commits to ${item.author}'s branch under your login.`, queued: true }];
 		});
 	}
 
@@ -2442,7 +2513,7 @@ export async function startBoardServer({
 			const { item } = target;
 			const refuse = (result, extra = {}) => [200, { ok: false, result, ...extra }];
 			const stored = pendingRoute(item);
-			const route = stored && stored.id === routeId ? routesOf(item).find((r) => r.id === routeId) : null;
+			const route = stored && stored.id === routeId ? routesOf(item, kindOf(name)).find((r) => r.id === routeId) : null;
 			if (!route) return outdated;
 			const hash = draftHash(route, item);
 			if (body.draftHash !== hash) return outdated;
@@ -2450,6 +2521,8 @@ export async function startBoardServer({
 			if (doneKeys.has(key) || clickedByKey(name, await readCollection(name, "actions")).has(key)) {
 				return [409, { ok: false, result: "The pending review for this draft exists already. Finish it on GitHub.", duplicate: true }];
 			}
+			// While a take-over pushes to the PR, nothing may decide it on its current state
+			if (await busyWith(name, itemId, "push")) return [409, { ok: false, result: "The agent is changing this PR. Decide after it is done.", working: true }];
 			const problems = pendingRouteProblems(item, route, "the draft");
 			if (problems.length) return refuse(`The review draft breaks a rule, so nothing was sent: ${problems.map(([, m]) => m).join(" ")}`);
 			if (isPaused(served.get(name).state)) return [200, { ok: false, result: PAUSED_MESSAGE, paused: true }];

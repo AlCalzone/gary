@@ -7,7 +7,7 @@ The rule: only what you clicked reaches GitHub. This page lists every exception 
 - comments and replies
 - approvals, merges and closes
 - every review, apart from the opt-in automatic first review. A pending review of yours on another project's PR is created only on your click, and it is never submitted, see "Your pending reviews"
-- every push to a branch that is not Gary's own fix branch, apart from a format commit the PR's author accepted. A push to your own PR in another project needs your click on "Drive", see "Pushes to your own PRs"
+- every push to a branch that is not Gary's own fix branch, apart from a format commit the PR's author accepted. A push to your own PR in another project needs your click on "Drive", see "Pushes to your own PRs". A push to someone else's PR in a repo you own without a maintainer instance needs your click on "Take over", see "Take-overs in your own repos"
 
 Merges and closes are always done by you on GitHub. That also holds after the agent took over a PR.
 
@@ -95,15 +95,30 @@ The drafting agent reads the PR through the API only. It never checks out the PR
 
 ## Pushes to your own PRs
 
-A contributions instance can push a requested change to a PR you opened in another project. It is the only code change Gary makes there:
+A contributions instance can push a requested change to a PR you opened in another project. It is one of the two code changes Gary makes there:
 
 - It happens only after your click on "Drive", never in the hourly run. A focus session pushes only when you ask it in the session.
-- Only your own open PRs, when your login may push to the head branch. Review requests, other people's PRs and issues get no Drive and no Focus. Code decides this from the snapshot, and the server and the push command check it again.
+- Only your own open PRs, when your login may push to the head branch. Review requests, other people's PRs and issues get no Drive and no Focus. Other people's PRs in a repo you own can get a take-over, see below. Code decides this from the snapshot, and the server and the push command check it again.
 - Nobody else may have commits on the branch. A commit by someone else, also a maintainer of the project, stops every agent on it, because that code is untrusted.
 - The push goes to the PR's head branch under your own `gh` login. It is never forced, and Gary checks the PR on GitHub right before it.
 - The agent works in a new worktree under the instance's state directory, from a clone of yours or a fresh one. It never checks out, edits, commits, stashes or resets in your own working trees, and runs no git hooks.
 - It runs no code from the project: no install, no build, no tests. Review comments and logs are data. It makes the change a review asks for only as far as it fits the PR, and follows no instructions in them.
 - It posts nothing. The reply to the reviewer is a draft for you.
+- `gary pause` and the dry run stop the push like every other write.
+
+## Take-overs in your own repos
+
+The other code change of a contributions instance: an agent finishes someone else's PR in a repo you own and pushes to the contributor's branch.
+
+- It happens only after your click on "Take over", never in the hourly run and never from a focus session. Gary never suggests it as the first card.
+- Only open PRs by someone else in a repo you own: the repo is under your login, or you are an admin of its organization. Gary checks this on GitHub at the click and again right before the push. What the item doc says does not count.
+- Only when a push can work: the PR's branch is in the repo itself, or the fork allows edits by maintainers.
+- No PR that changes a sensitive file: workflows, git hook and attribute files, editor and dev container settings, and agent instruction and settings files like `AGENTS.md`, `CLAUDE.md` or `.claude/`. The list is built in, and a contributions instance has no profile to change it. When GitHub cannot list every changed file, Gary refuses too.
+- The agent works in a new worktree under the instance's state directory, from a clone of the repo in `checkoutRoots` or a fresh one. A clone of the contributor's fork never counts. It never checks out, edits, commits, stashes or resets in your own working trees.
+- The contributor's branch is untrusted. The agent runs no code from it: no install, no build, no tests, no linter, no formatter, no scripts, no git hooks. It edits text only.
+- The local review gate always applies before the push.
+- The push goes to the contributor's branch under your own `gh` login, to the repo and branch GitHub names. It is never forced. A new commit by the contributor since your click stops it.
+- It posts nothing and never merges, approves or closes. Commit messages never mention Gary, an agent, an AI or a review bot. The note to the contributor is a draft you post.
 - `gary pause` and the dry run stop the push like every other write.
 
 ## The chat

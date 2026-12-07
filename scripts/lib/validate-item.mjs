@@ -4,7 +4,7 @@ import { fixBlock } from "./fixes.mjs";
 import { apiEditProblems } from "./api-edit.mjs";
 import { FINDING_ID } from "./findings.mjs";
 import { pendingRouteProblems, walkthroughProblems } from "./review-drafts.mjs";
-import { ownPrRefusal } from "./own-pr.mjs";
+import { ownPrRefusal, takeOverRefusalFor } from "./own-pr.mjs";
 import { botCommandHit, botCommandTexts } from "./review-bots.mjs";
 import { CATEGORIES, FYI, categoriesFor, normalizeCategory } from "./categories.mjs";
 import { MOVE_MODES, CHORE_ACTIONS, ISSUE_KINDS, ROUTE_TYPES, driveRefusal, effectiveActor, formatRefusal, isApiEdit, isObject, pushRefusal, reviseRefusal, sensitiveRefusal, takeOverRefusal } from "./routes.mjs";
@@ -35,27 +35,31 @@ const isString = (v) => typeof v === "string" && v.trim().length > 0;
 
 // The maintainer runs every route of a contributions instance on GitHub themself: the board copies the text and opens the thread
 const CONTRIBUTION_ROUTES = ["reply", "review", "close", "open"];
-// Fields that come from a profile, a bot, a checkout or an agent job, none of which a contributions instance has
-const MAINTAINER_FIELDS = ["wants", "wantsReason", "pushed", "takenOver", "autofix", "fixFor", "rounds", "needsHardware"];
+// Fields that come from a profile, a bot, a checkout or an agent job, none of which a contributions instance has.
+// `pushed` is allowed there for a take-over only
+const MAINTAINER_FIELDS = ["wants", "wantsReason", "takenOver", "autofix", "fixFor", "rounds", "needsHardware"];
 
 // A change on the maintainer's own PR is a drive. "Open on GitHub" is no answer to a change request there
 const CHANGE_TITLE = /^\s*change\b/i;
 
 /**
  * The rules a contributions item adds: fyi carries `newsAt`, routes are prefills, and nothing needs a profile or a bot.
- * The one agent route is `drive` on the maintainer's own PR, and only when `refusal`, from ownPrRefusal, is null.
+ * The agent routes are `drive` on the maintainer's own PR, only when `refusal`, from ownPrRefusal, is null, and
+ * `take_over` of someone else's PR in a repo the maintainer owns, only when `takeOverRefusal` is null.
  */
-function checkContribution(item, err, refusal) {
+function checkContribution(item, err, refusal, takeOverRefusal) {
 	const fyi = item.category === FYI;
 	if (fyi && !Number.isFinite(Date.parse(item.newsAt ?? ""))) err("newsAt", "an fyi item needs newsAt, the time of the newest relevant event its state reports");
 	if (!fyi && item.newsAt !== undefined && item.newsAt !== null) err("newsAt", "newsAt belongs to fyi items only");
 	if (item.gotIt !== undefined && item.gotIt !== null && !(isObject(item.gotIt) && Object.keys(item.gotIt).every((k) => k === "at") && Number.isFinite(Date.parse(item.gotIt.at ?? "")))) err("gotIt", "gotIt must be { at: ISO }, set by the board");
 	for (const key of MAINTAINER_FIELDS) if (item[key] !== undefined && item[key] !== null && item[key] !== false) err(`contribution-${key}`, `${key} is not for a contributions instance, which has no profile, bot or checkout`);
+	if (isObject(item.pushed) && item.pushed.action !== "take_over") err("contribution-pushed", 'pushed is set only by a take-over in a contributions instance, with action "take_over"');
 	(Array.isArray(item.routes) ? item.routes : []).forEach((r, i) => {
 		if (!isObject(r)) return;
 		const where = `routes[${i}] (${r.type})`;
 		if (r.type === "drive") return checkOwnDrive(r, where, err, refusal);
-		if (!CONTRIBUTION_ROUTES.includes(r.type)) err("contribution-route", `${where}: a contributions instance offers only ${CONTRIBUTION_ROUTES.join(", ")} and drive on your own PR, because Gary writes nothing else to GitHub there`);
+		if (r.type === "take_over") return checkOwnRepoTakeOver(r, where, err, takeOverRefusal);
+		if (!CONTRIBUTION_ROUTES.includes(r.type)) err("contribution-route", `${where}: a contributions instance offers only ${CONTRIBUTION_ROUTES.join(", ")}, drive on your own PR and take_over in a repo you own, because Gary writes nothing else to GitHub there`);
 		else if (r.as !== "me") err("contribution-as", `${where}: every route of a contributions instance is as "me", a text the maintainer posts themself`);
 		const params = isObject(r.params) ? r.params : {};
 		if (params.alsoLabel !== undefined || params.alsoAnswer !== undefined) err("contribution-part", `${where}: alsoLabel and alsoAnswer need a bot, which a contributions instance has none of`);
@@ -71,6 +75,21 @@ function checkOwnDrive(r, where, err, refusal) {
 	if (r.as !== "agent") err("contribution-as", `${where}: a drive runs as "agent"`);
 	if (!isString(r.text)) err("contribution-drive", `${where}: a drive on your own PR needs a text that says what to change`);
 	if (r.params !== undefined && !(isObject(r.params) && !Object.keys(r.params).length)) err("contribution-drive", `${where}: a drive on your own PR has no params`);
+}
+
+/**
+ * A take-over of someone else's PR in a repo the maintainer owns: an agent makes the change in `text` and pushes it to
+ * the PR's head branch under the maintainer's login. Only the push mode exists here, without an API edit.
+ */
+function checkOwnRepoTakeOver(r, where, err, refusal) {
+	if (refusal) return err("contribution-take-over", `${where}: ${refusal}`);
+	if (r.as !== "agent") err("contribution-as", `${where}: a take-over runs as "agent"`);
+	if (!isString(r.text)) err("contribution-take-over", `${where}: a take-over needs a text that says what the agent changes`);
+	const params = isObject(r.params) ? r.params : {};
+	if (r.params !== undefined && !isObject(r.params)) err("contribution-take-over", `${where}: params must be an object`);
+	else if (Object.keys(params).some((k) => k !== "mode") || (params.mode !== undefined && params.mode !== "push")) {
+		err("contribution-take-over", `${where}: a take-over in a contributions instance pushes to the PR's branch: params is empty or { mode: "push" }, with no replacement PR and no API edit`);
+	}
 }
 
 /** A review draft holds at most one pending review route, the maintainer's own review that the server creates on GitHub on a click. */
@@ -118,7 +137,7 @@ export function validateItem(id, doc, { mode, profile, repos: repoList, fix = nu
 	const categories = categoriesFor(kind);
 	if (item.section !== undefined) err("section", `section ${JSON.stringify(item.section)} is unknown. Items carry category: ${CATEGORIES.join(", ")}`);
 	else if (!categories.includes(item.category)) err("category", `category must be one of ${categories.join(", ")}${item.category === undefined ? "" : `, not ${JSON.stringify(item.category)}`}${item.category === FYI ? ". Only a contributions instance has fyi items" : ""}`);
-	if (kind === "contributions") checkContribution(item, err, ownPrRefusal(item, entry, me));
+	if (kind === "contributions") checkContribution(item, err, ownPrRefusal(item, entry, me), takeOverRefusalFor(item, entry, me));
 	else if (item.newsAt !== undefined || item.gotIt !== undefined) err("fyi-fields", "newsAt and gotIt belong to fyi items of a contributions instance");
 	if (kind !== "contributions" && (Array.isArray(item.routes) ? item.routes : []).some((r) => isObject(r?.params) && (r.params.pending !== undefined || r.params.bodies !== undefined))) {
 		err("pending-kind", "a pending review route is only for a review draft of a contributions instance");
@@ -254,8 +273,8 @@ export function validateItem(id, doc, { mode, profile, repos: repoList, fix = nu
 
 		// Actor under the current account mode
 		const toRepo = route.type === "move" && typeof params.to === "string" && params.to !== "discussion" && params.to !== "issue";
-		// The drive on the maintainer's own PR pushes under their own login, so the account mode does not decide it
-		const ownDrive = kind === "contributions" && route.type === "drive";
+		// The drive and the take-over of a contributions instance push under the maintainer's own login, so the account mode does not decide them
+		const ownDrive = kind === "contributions" && (route.type === "drive" || route.type === "take_over");
 		const actors = ownDrive ? ["agent"] : toRepo ? MOVE_MODES.map((m) => effectiveActor(route, mode, m)) : [effectiveActor(route, mode)];
 		if (actors.includes(undefined)) err("route-actor", `${where}: "${route.as ?? "(none)"}" is not allowed for ${route.type}`);
 		else if (actors.every((a) => a === "unavailable")) {
@@ -334,6 +353,7 @@ export function validateItem(id, doc, { mode, profile, repos: repoList, fix = nu
 				break;
 			}
 			case "take_over": {
+				if (ownDrive) break;
 				const refusal = takeOverRefusal(route, item);
 				if (refusal) err("take-over", `${where}: ${refusal}`);
 				break;

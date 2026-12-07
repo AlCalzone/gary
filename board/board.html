@@ -3388,7 +3388,7 @@ function renderDetailInfo(d) {
   detail.reviews.hidden = badges.length === 0;
   // An address_review card, or a take_over card that covers every thread, lists the threads itself
   const onCard = routesOf(d).some((r) => r.type === "address_review"
-    || (r.type === "take_over" && !apiEdit(r) && takeOverThreads(d).length && takeOverThreads(d).length === reviewThreads(d).length));
+    || (r.type === "take_over" && !apiEdit(r) && !ownRepoTakeOver(r) && takeOverThreads(d).length && takeOverThreads(d).length === reviewThreads(d).length));
   const threads = onCard ? null : buildThreads(d.threads);
   if (threads) {
     threads.open = detail.threadsOpen;
@@ -3697,6 +3697,9 @@ function routeCompact(r, d) {
 
 // A drive on the maintainer's own PR in a contributions instance: one agent run that makes the change in its text and pushes it
 const ownDrive = (r) => r.type === "drive" && r.ownPr === true;
+// A take-over of someone else's PR in a repo the maintainer owns, in a contributions instance: the same, on the contributor's branch
+const ownRepoTakeOver = (r) => r.type === "take_over" && r.ownRepo === true;
+const authorName = (d) => str(d.author) || "the contributor";
 
 function routeHasEditor(r) {
   if (ownDrive(r)) return true;
@@ -3720,8 +3723,8 @@ function editorLabel(r) {
   const as = actorOf(r);
   if (r.type === "address_review") return "Note for the whole run (optional)";
   if (apiEdit(r)) return "Note for the contributor, added to the comment about the commit (optional)";
+  if (r.type === "revise" || ownDrive(r) || ownRepoTakeOver(r)) return "Instructions for the agent";
   if (r.type === "take_over" || (r.type === "follow_up" && as === "agent")) return "Instructions for the agent (optional)";
-  if (r.type === "revise" || ownDrive(r)) return "Instructions for the agent";
   if (r.type === "follow_up") return "Issue text";
   if (r.type === "review") return "Review summary";
   if (r.type === "move") return "Comment before closing";
@@ -3761,6 +3764,7 @@ function routeButtons(d, r) {
       if (as === "me") return [me("Open GitHub to file the issue", { copy: null })];
       return [run("File issue", { confirm: true })];
     case "take_over":
+      if (ownRepoTakeOver(r)) return [{ id: "main", actor: "agent", label: "Take over", needsText: true, tip: "An agent changes this PR and pushes commits to " + authorName(d) + "'s branch under your GitHub login" }];
       if (apiEdit(r)) return [run("Commit the text edit" + (apiEdits(r).length === 1 ? "" : "s"), { confirm: true, confirmVerb: "commit to the contributor's PR" })];
       return [{ id: "main", actor: "agent", label: p.mode === "replace" ? "Open a replacement PR" : "Take over" }];
     case "revise":
@@ -3800,6 +3804,7 @@ function confirmText(b, inst) {
 }
 
 function buttonTip(b, inst) {
+  if (b.tip) return b.tip;
   if (b.actor === "agent") return "The agent does this";
   if (b.actor === "bot") return botLogin(inst) + (b.confirm ? " does this after you confirm" : " does this now");
   if (b.tool === "pending_review") return "Creates a pending review under your GitHub login. Only you see it until you submit it on GitHub";
@@ -4743,7 +4748,7 @@ function buildCardInputs(id, d, r, rec) {
     out.push(rec.revealBox);
   } else if (apiEdit(r)) {
     out.push(...buildApiEdits(r), ...editor);
-  } else if (r.type === "take_over" && takeOverThreads(d).length) {
+  } else if (r.type === "take_over" && !ownRepoTakeOver(r) && takeOverThreads(d).length) {
     out.push(buildDecisions(rec, takeOverThreads(d)), ...editor);
   } else if (r.type !== "address_review") {
     out.push(...editor);
@@ -4857,6 +4862,8 @@ function buildCardInputs(id, d, r, rec) {
   }
   if (ownDrive(r)) {
     out.push(h("p", { class: "card-text", text: "An agent makes this change and pushes it to your PR's branch under your login. It posts nothing. You answer the reviewer yourself." }));
+  } else if (ownRepoTakeOver(r)) {
+    out.push(h("p", { class: "card-text", text: "An agent makes these changes and pushes its commits to " + authorName(d) + "'s branch under your login. It runs no code from the branch and posts nothing. You write to " + authorName(d) + " yourself." }));
   } else if (r.type === "drive") {
     const max = Number.isInteger(p.maxRounds) && p.maxRounds >= 1 && p.maxRounds <= 3 ? p.maxRounds : 3;
     if (!rec.rounds) rec.rounds = max;
@@ -4967,7 +4974,7 @@ function routePayload(d, r, rec, b, id) {
   }
   if (r.type === "review" && detail.events.has(r.id)) input.event = detail.events.get(r.id);
   if (r.type === "follow_up" && actorOf(r) === "agent") input.askReporter = rec.askReporter === true;
-  if (r.type === "address_review" || (r.type === "take_over" && !apiEdit(r) && takeOverThreads(d).length)) {
+  if (r.type === "address_review" || (r.type === "take_over" && !apiEdit(r) && !ownRepoTakeOver(r) && takeOverThreads(d).length)) {
     input.decisions = [...rec.decisions].map(([threadId, st]) => ({ threadId, decision: st.decision, ...(st.note.trim() ? { note: st.note.trim() } : {}) }));
   }
   if (r.type === "follow_up" && rec.titleInput && rec.titleInput.value !== str(paramsOf(r).title)) input.title = rec.titleInput.value;
@@ -5124,7 +5131,7 @@ function buildCardActions(id, d, r, rec, locked) {
   if (instOf(d).paused === true && buttons.some((b) => b.actor === "bot" || b.actor === "own")) {
     out.push(h("span", { class: "paused-hint", title: "No GitHub writes. Run `gary resume` to turn them on.", text: "paused" }));
   }
-  if (r.type === "take_over" || r.type === "revise") out.push(h("span", { class: "quiet-line", text: pushNote(d, r) }));
+  if ((r.type === "take_over" && !ownRepoTakeOver(r)) || r.type === "revise") out.push(h("span", { class: "quiet-line", text: pushNote(d, r) }));
   out.push(...originNotes(d, r));
   // A prefill and a direct run can share a card, so the note names the button that runs at once
   // The escalate row says under its title who posts

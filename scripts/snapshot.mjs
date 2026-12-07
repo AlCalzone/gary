@@ -16,7 +16,7 @@ import { canReadProjects, graphql, writeLogin } from "./lib/gh.mjs";
 import { fixPrNumbers, patchFixRecord, readFixRecords, vanishedFixPrs } from "./lib/fixes.mjs";
 import { heldItemIds } from "./lib/focus.mjs";
 import { logPostedTexts } from "./lib/posted.mjs";
-import { OWN_PR_QUERY, ownPrFacts } from "./lib/own-pr.mjs";
+import { OWN_PR_QUERY, ownPrFacts, readTakeOver } from "./lib/own-pr.mjs";
 
 const BASELINE = () => join(stateDir(), "snapshot.json");
 const PENDING = () => join(stateDir(), "snapshot.pending.json");
@@ -496,6 +496,8 @@ function baselineEntry(item) {
 		...(item.facts?.reviewRequested && { reviewRequested: true, reviewRequestedAt: item.facts.reviewRequestedAt ?? null }),
 		// The board server and the push command decide from these whether an agent may push to the maintainer's own PR
 		...(item.facts?.ownPr && { ownPr: item.facts.ownPr }),
+		// The same for a take-over of someone else's PR in a repo the maintainer owns
+		...(item.facts?.takeOver && { takeOver: item.facts.takeOver }),
 	};
 }
 
@@ -570,14 +572,36 @@ function contributionEntry(kind, node, id, classify) {
 	};
 }
 
-/** Adds the facts to a contributions entry. `own` holds the facts of the maintainer's own open PR, or is null. */
-function withContributionFacts(kind, node, entry, { me, ctx, reasons, gotIt, now, config, own = null }) {
+/**
+ * Adds the facts to a contributions entry. `own` holds the facts of the maintainer's own open PR, `takeOver` those of an
+ * open PR of someone else in a repo where the login is an admin. Each is null otherwise.
+ */
+function withContributionFacts(kind, node, entry, { me, ctx, reasons, gotIt, now, config, own = null, takeOver = null }) {
 	const facts = contributionFacts(kind, node, { me, ctx, reasons, gotIt, ci: entry.ci ?? "none", now, reminderDays: mergeReminderDaysOf(entry.repo, config) });
-	return { ...entry, facts: own ? { ...facts, ownPr: own } : facts };
+	return { ...entry, facts: { ...facts, ...(own && { ownPr: own }), ...(takeOver && { takeOver }) } };
 }
 
 /** Whether a node is the maintainer's own open PR, which an agent may push to after a click. */
 const isOwnOpenPr = (kind, node, me) => kind === "pr" && node.state === "OPEN" && String(node.author?.login ?? "").toLowerCase() === me.toLowerCase();
+
+/**
+ * Whether a node is an open PR of someone else in a repo where the login is an admin, which the maintainer may take over.
+ * An owner of a personal repo is its admin too. `readTakeOver` then checks who owns the repo.
+ */
+const isTakeOverCandidate = (kind, node, me) => kind === "pr" && node.state === "OPEN" && String(node.author?.login ?? "").toLowerCase() !== me.toLowerCase() && node.repository?.viewerPermission === "ADMIN";
+
+/**
+ * The facts of an open PR of someone else that decide whether the maintainer may take it over, from one read of its
+ * branch and every page of its changed files. A failed read gives `{ owns: false, notOwned }`, so nothing may push on a guess.
+ */
+async function takeOverOf(repo, number, me) {
+	try {
+		const { facts } = await readTakeOver((q, v) => withRetry(() => graphql(q, v)), { repo, number, me });
+		return facts ?? { owns: false, notOwned: "the PR could not be read" };
+	} catch (e) {
+		return { owns: false, notOwned: `reading the PR failed: ${e.message}` };
+	}
+}
 
 /**
  * The facts of the maintainer's own open PR that decide whether an agent may push to it, from one read of its branch
@@ -661,8 +685,9 @@ async function contributionsMain(config, out) {
 	const unchanged = [];
 	await attachChecks([...hits.values()].filter((h) => h.kind === "pr").map((h) => h.node), { repoOf: (n) => n.repository.nameWithOwner, read: retried });
 	const owns = new Map(await Promise.all([...hits].filter(([, h]) => isOwnOpenPr(h.kind, h.node, me)).map(async ([id, { node }]) => [id, await ownPrOf(node.repository.nameWithOwner, node.number, me)])));
+	const takeOvers = new Map(await Promise.all([...hits].filter(([, h]) => isTakeOverCandidate(h.kind, h.node, me)).map(async ([id, { node }]) => [id, await takeOverOf(node.repository.nameWithOwner, node.number, me)])));
 	for (const [id, { kind, node, reasons }] of hits) {
-		const item = withContributionFacts(kind, node, contributionEntry(kind, node, id, classify), { me, ctx, reasons: [...reasons], gotIt: await gotItOf(id), now, config, own: owns.get(id) ?? null });
+		const item = withContributionFacts(kind, node, contributionEntry(kind, node, id, classify), { me, ctx, reasons: [...reasons], gotIt: await gotItOf(id), now, config, own: owns.get(id) ?? null, takeOver: takeOvers.get(id) ?? null });
 		const closed = item.facts.closed;
 		const old = baseline[id];
 		// A thread the maintainer closed themself holds no news
@@ -712,7 +737,8 @@ async function fetchContribution(kind, number, repo) {
 	if (kind === "pr") await attachChecks([node], { repoOf: () => repo, read: retried });
 	await notePosted([[id, node]]);
 	const own = isOwnOpenPr(kind, node, config.me) ? await ownPrOf(repo, number, config.me) : null;
-	return withContributionFacts(kind, node, contributionEntry(kind, node, id, contributionClassifier(config.me)), { me: config.me, ctx: contributionsContext(config.me), gotIt: await gotItOf(id), now: Date.now(), config, own });
+	const takeOver = isTakeOverCandidate(kind, node, config.me) ? await takeOverOf(repo, number, config.me) : null;
+	return withContributionFacts(kind, node, contributionEntry(kind, node, id, contributionClassifier(config.me)), { me: config.me, ctx: contributionsContext(config.me), gotIt: await gotItOf(id), now: Date.now(), config, own, takeOver });
 }
 
 const SEARCH_PRS = 100;

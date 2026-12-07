@@ -231,6 +231,10 @@ check("a bot reply is refused", errs(withRoute({ type: "reply", as: "bot", title
 check("agent routes and merges are refused", errs(withRoute({ type: "follow_up", as: "agent", title: "Start fix: x", text: "x" })).includes("contribution-route") && errs(withRoute({ type: "merge", as: "me", title: "Merge: x" })).includes("contribution-route"));
 check("label buttons and wants are refused", errs(withRoute({ type: "reply", as: "me", title: "Reply: x", text: "x", params: { alsoLabel: { add: ["bug"] } } })).includes("contribution-part") && errs({ ...base, category: "decide", wants: { assignees: ["x"] }, wantsReason: "x" }).includes("contribution-wants"));
 check("a repo outside the snapshot is refused", errs({ ...base, repo: "acme/widgets", category: "decide" }).includes("repo"));
+const prBase = { ...base, kind: "pr", number: 5, url: "https://github.com/other/lib/pull/5", author: "alice" };
+const takeOver = { type: "take_over", as: "agent", title: "Take over: fix the findings", text: "Fix the two findings." };
+check("a take-over is refused in a repo the maintainer does not own", validateItem("other.lib.pr-5", { ...prBase, category: "unblock", hint: takeOver.title, priority: 1, routes: [{ id: "r1", recommended: true, ...takeOver }] }, { ...opts, entry: { author: "alice", githubState: "open" }, me: ME }).errors.some((e) => e.code === "contribution-take-over" && /only in repos you own/.test(e.message)));
+check("pushed is only for a take-over, and takenOver never", errs({ ...prBase, category: "decide", pushed: { action: "drive", sha: "a".repeat(40), at: ago(1) } }).includes("contribution-pushed") && errs({ ...prBase, category: "decide", takenOver: true }).includes("contribution-takenOver"));
 const fyiFile = join(T, "fyi.json");
 writeFileSync(fyiFile, JSON.stringify({ ...base, category: "fyi", newsAt: ago(6) }));
 r = cli(["put", "items", "other.lib.issue-4", fyiFile]);
@@ -299,8 +303,10 @@ check("clearNotifications must be true or false", validateConfig({ kind: "contri
 const write = (id, doc) => writeFileSync(join(BOARD, "items", id + ".json"), JSON.stringify(doc));
 const reviewedAt = ago(1);
 write("other.lib.pr-5", { repo: "other/lib", kind: "pr", number: 5, title: "Review asked", url: "https://github.com/other/lib/pull/5", author: "alice", authorType: "contributor", category: "unblock", state: "s", reviewDepth: "quick", effortMinutes: 5, reviewedAt, hint: "Review: looks good",
-	routes: [{ id: "r1", type: "review", as: "me", title: "Review: looks good", recommended: true, text: "LGTM", params: { event: "approve" } }, { id: "r2", type: "reply", as: "bot", title: "Reply: as bot", text: "x" }, { id: "r3", type: "follow_up", as: "agent", title: "Start fix: x", text: "x" }] });
+	routes: [{ id: "r1", type: "review", as: "me", title: "Review: looks good", recommended: true, text: "LGTM", params: { event: "approve" } }, { id: "r2", type: "reply", as: "bot", title: "Reply: as bot", text: "x" }, { id: "r3", type: "follow_up", as: "agent", title: "Start fix: x", text: "x" }, { id: "r4", type: "take_over", as: "agent", title: "Take over: x", text: "x" }] });
 write("other.lib.issue-4", { ...stored, gotIt: undefined, reviewedAt });
+write("other.lib.pr-9", { repo: "other/lib", kind: "pr", number: 9, title: "Bump deps", url: "https://github.com/other/lib/pull/9", author: "renovate[bot]", authorType: "bot", category: "unblock", state: "s", reviewDepth: "quick", effortMinutes: 5, reviewedAt, hint: "Take over: fix the build",
+	routes: [{ id: "r1", type: "take_over", as: "agent", title: "Take over: fix the build", recommended: true, text: "Fix the build." }] });
 write("other.lib.pr-8", { repo: "other/lib", kind: "pr", number: 8, title: "Merged", url: "https://github.com/other/lib/pull/8", author: ME, authorType: "maintainer", category: "fyi", newsAt: ago(1), state: "s", reviewDepth: "quick", effortMinutes: 1, reviewedAt, routes: [] });
 write("acme.widgets.issue-1", { repo: "acme/widgets", kind: "issue", number: 1, title: "sneaked", url: "https://github.com/acme/widgets/issues/1", author: "x", authorType: "contributor", category: "fyi", newsAt: ago(1), state: "s", reviewDepth: "quick", effortMinutes: 1, reviewedAt });
 const child = spawn(process.execPath, [join(ROOT, "server", "server.mjs"), "--dry-run", "--port", String(PORT)], { env: { ...env, FAKE_GH_CONTRIBUTIONS: ghData }, stdio: ["ignore", "ignore", "pipe"] });
@@ -324,6 +330,9 @@ try {
 	const clickR = (id, route) => api("/api/action", { instance: "mine", itemId: id, routeId: route, draftHash: hash(id, route) });
 	const readOnly = (res) => res.status === 200 && res.data.ok === false && res.data.readOnly === true;
 	for (const route of ["r1", "r2", "r3"]) check(`route ${route} is refused, nothing goes to GitHub`, readOnly(await clickR("other.lib.pr-5", route)));
+	check("a take-over on a bot's PR stays a take-over here, a maintainer instance would serve it as revise", served["other.lib.pr-9"]?.routes[0].type === "take_over" && served["other.lib.pr-9"].hint === "Take over: fix the build" && served["other.lib.pr-9"].routes[0].ownRepo === true, served["other.lib.pr-9"]?.routes);
+	const taken = await api("/api/action", { instance: "mine", action: "take_over", itemId: "other.lib.pr-5", routeId: "r4", draftHash: hash("other.lib.pr-5", "r4") });
+	check("a take-over outside the maintainer's repos is refused and queues nothing", readOnly(taken) && /only in repos you own/.test(taken.data.result) && served["other.lib.pr-5"].routes[3].actor === "unavailable", taken.data);
 	check("Focus on a thread is no route click and queues its request", (await api("/api/action", { instance: "mine", action: "focus", itemId: "other.lib.issue-4" })).data.queued === true);
 	check("a reconcile request is refused", readOnly(await api("/api/action", { instance: "mine", action: "request_reconcile" })));
 	check("a label button is refused", readOnly(await api("/api/action", { instance: "mine", itemId: "other.lib.pr-5", routeId: "r1", input: { part: "label" } })));
