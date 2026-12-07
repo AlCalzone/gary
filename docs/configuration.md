@@ -227,7 +227,7 @@ gary --instance contributions doctor
 
 It is its own tab. It needs no profile, bot or checkout. Gary posts nothing to GitHub for it. A reply card copies the text and opens the thread.
 
-On a PR you opened, a requested code change gets a "Drive" card. Your click lets an agent make the change and push it to the PR's branch under your login. Such a PR also has "Focus". Both need a clone of the repo. Gary looks for one in the directories of `checkoutRoots`, by the git remotes of their direct children, and clones the repo fresh under the instance's state directory when it finds none. It works in a new worktree of its own and never touches your working tree. See [safety.md](safety.md#pushes-to-your-own-prs).
+On a PR you opened, a requested code change gets a "Drive" card. Your click lets an agent make the change and push it to the PR's branch under your login. Such a PR also has "Focus". Both need a clone of the repo. Gary looks for one in the directories of `checkoutRoots`, by the git remotes of their direct children and of the checkouts one level below a child that is no checkout itself, and clones the repo fresh under the instance's state directory when it finds none. It works in a new worktree of its own and never touches your working tree. See [safety.md](safety.md#pushes-to-your-own-prs).
 
 Someone else's PR in a repo you own gets a "Take over" card, also when the repo has no maintainer instance of its own. You own a repo when it is under your login, or when you are an admin of its organization. Your click lets an agent make the change you wrote and push it to the contributor's branch under your login. It uses a clone of the repo in `checkoutRoots` like Drive, or clones the repo fresh. A clone of the contributor's fork never counts. See [safety.md](safety.md#take-overs-in-your-own-repos).
 
@@ -252,6 +252,6 @@ Its `config.json`:
 | `maxAutoReviewDraftsPerRun` | `0` | Review drafts Gary starts on its own per run, for PRs that request your review. `0` turns them off. A click always works |
 | `maxPendingAutoReviewDrafts` | `5` | Automatic review drafts that may wait for you at once. A draft waits until you prepared its pending review, used another card, snoozed or dismissed it, or the PR closed or stopped requesting your review |
 | `reviewDraftMaxLines` | `800` | A PR with more changed lines never gets a review draft without your click |
-| `checkoutRoots` | `[]` | Directories whose direct children Drive, Take over and Focus search for a clone of the PR's repo, like `["~/repositories"]`. At most 20, each absolute or starting with `~/` |
+| `checkoutRoots` | `[]` | Directories that Drive, Take over and Focus search for a clone of the PR's repo, like `["~/repositories"]`. They look at the direct children, and one level deeper in a child that is no checkout itself, like `~/repositories/core/dev`. At most 20, each absolute or starting with `~/` |
 | `review` | | `local` and `maxLocalPasses`, the local reviewers before the push of a Drive or a take-over, see [Local review before a push](#local-review-before-a-push). The default is the self review |
 | `models`, `tab` | | As above |

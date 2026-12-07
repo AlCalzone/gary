@@ -221,7 +221,7 @@ The brief of a contributions instance (`kind: "contributions"`) carries `mode`. 
 - **New thread.** Without a match:
   1. Run `gary own-pr workdir <itemId> --request <id>`. It adds a new detached worktree of the PR's head under the instance's state directory and prints its path as `worktree`. Exit 3 means a rule refused: run `gary focus fail` with its `refused` as the reason.
   2. Run `gary focus brief <itemId> --harness t3code --master <your thread id> --worktree <worktree>` again. Its `briefing` names that worktree and the push command.
-  3. Find the T3 project whose path is the brief's `checkout`. When none holds it, create one with `t3_project_create`, `workspaceRoot` the `checkout` and `title` the repo. Never create a project for another path.
+  3. Find the T3 project of the brief's `checkout` with `t3_project_list`: the one whose path is the `checkout`, or else one that lists the `checkout` among its `trackedFolders`, or else one whose path is the directory above the `checkout`. When none holds it, create one with `t3_project_create`, `workspaceRoot` the `checkout` and `title` the repo. Never create a project for another path. When T3 Code refuses to create it, run `gary focus fail` with the reason `T3 Code has no project for <checkout>, and Gary's session may not add one. Add that folder as a project in T3 Code, then click Focus again.`
   4. Call `t3_thread_launch` as in step 4 above, with `workspaceStrategy` `{ "type": "existing_worktree", "worktreePath": "<worktree>" }` in place of a new worktree.
   5. Run `gary focus start` as in step 4.3. When a step fails, run `gary focus fail` with its message as the reason.
 

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from "node:path";
 import { GARY, ROOT, freePort, makeHome, removeDir, runner, tempDir } from "./lib.mjs";
 import { ME } from "./fixtures/github.mjs";
-import { githubRepoOf, isInside, ownPrFacts, ownPrRefusal, readTakeOver, takeOverFacts, takeOverRefusalFor } from "../scripts/lib/own-pr.mjs";
+import { findClone, githubRepoOf, isInside, ownPrFacts, ownPrRefusal, readTakeOver, takeOverFacts, takeOverRefusalFor } from "../scripts/lib/own-pr.mjs";
 import { validateItem } from "../scripts/lib/validate-item.mjs";
 import { PROFILE_DEFAULTS, validateConfig } from "../scripts/lib/config.mjs";
 
@@ -541,4 +541,22 @@ try {
 	dry.kill("SIGTERM");
 	removeDir(T);
 }
+// ---------- clones one level below a root ----------
+{
+	const nested = join(T, "nested");
+	const clone = (dir, repo) => {
+		mkdirSync(dir, { recursive: true });
+		spawnSync("git", ["init", "-q", dir]);
+		spawnSync("git", ["-C", dir, "remote", "add", "upstream", `git@github.com:${repo}.git`]);
+	};
+	clone(join(nested, "core", "dev"), "acme/core");
+	clone(join(nested, "flat"), "acme/flat");
+	clone(join(nested, "flat", "inner"), "acme/inner");
+	clone(join(nested, ".hidden", "x"), "acme/hidden");
+	clone(join(nested, "a", "b", "c"), "acme/deep");
+	check("a clone in a folder of checkouts is found", (await findClone([nested], ["acme/core"]))?.path === join(nested, "core", "dev"));
+	check("a direct child is still found", (await findClone([nested], ["acme/flat"]))?.path === join(nested, "flat"));
+	check("the search does not look inside a checkout, a hidden folder or two levels down", (await findClone([nested], ["acme/inner"])) === null && (await findClone([nested], ["acme/hidden"])) === null && (await findClone([nested], ["acme/deep"])) === null);
+}
+
 done();
