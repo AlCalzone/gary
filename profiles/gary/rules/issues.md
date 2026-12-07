@@ -41,7 +41,7 @@ The fix agent follows the core fix rules and these:
 - Never weaken a limit in `docs/safety.md`, a server check or a test to make the change work. When the change cannot be done without that, stop and say so in the PR.
 - No new dependency. When the change needs one, stop and say so.
 - Tests never write to GitHub.
-- The PR body has three short sections: "What changed", "Why", and "How it was checked". It links the issue with `Fixes #<n>`.
+- The PR body follows "Fix PR bodies" in `personal.md`. It links the issue with `Fixes #<n>`.
 
 ## Before the merge
 
