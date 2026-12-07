@@ -169,6 +169,10 @@ It also prints lines for things it polls:
 
 `scripts/local-review.mjs` is the command: `pass` starts a pass and runs the CLI reviewers, `skip` and `collect` record the self and agent reviewers, `judge` the job's verdicts, `check` asks the gate, `show` prints the served record, and `harness` writes or reads the master's record of where workers run, `<root>/state/harness.json`. `gary push-check --head` and `gary own-pr push` call `pushAllowed` with the same record. `gary doctor` reads `localReviewOf` and the harness record for its "local review" check. The server serves the record as `localReview` and watches `<state>/local-review/`. `renderLocalReview` in `board/board.html` draws it with text nodes only. `test/local-review.test.mjs` covers the config, the plan, the CLI run, the gate, `push-check`, the doctor and the served record, and `test/page/tests-round26.js` the dialog.
 
+### gary reviewer
+
+`gary reviewer` lets a worker ask the master for a reviewer on a model the worker cannot reach, see "Reviewer requests" in SPEC.md. `scripts/lib/reviewers.mjs` holds the request files in `<state>/reviewers/`, the brief of a second review (`secondReviewPrompt`) and `jsonFromReply`. `scripts/reviewer.mjs` is the command. `request` checks the `delegates` of the harness record and the queue watcher's heartbeat before it queues anything. `gary watch-queue` prints a queued request once in `scanReviewers`. Nothing in the code starts a session: the master's skill does, with its harness tool.
+
 ### gary focus
 
 `gary focus` keeps the focus record of an item in `<state>/focus/<itemId>.json`, see "Focus" in SPEC.md. The master runs `brief` to get the first prompt or the note for an attached session, `start` or `fail` to settle the focus request, `check` with what its harness shows about the session, and `done --message-file` with the session's done message. The board's "End focus" ends it through the server. Every end queues a `reanalyze` with the closing summary. The hold lives in `scripts/lib/focus.mjs`, and the places that start work read it there: `takeClaim`, `pr-watch round` and `review`, `fix-review start`, `push-check`, `gary put`, `gary action --autonomous`, `gary snapshot`, `gary watch-queue` and the server's click handlers.
@@ -390,6 +394,8 @@ origins.json                the local session that opened each bot PR outside fi
 local-review/<itemId>.json  the local review passes of an item, with findings and verdicts
 local-review/passes/        each pass's diff, context, briefs and findings files
 local-review/worktrees/     the read-only worktrees of the passes that wait for a reviewer
+reviewers/<id>.json         a reviewer request to the master, with its status
+reviewers/<id>/             the brief and the findings of a second review
 runs/<run>/would-have.json  what a paused run would have done
 snapshot.json, snapshot.pending.json, logs
 ```

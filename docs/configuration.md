@@ -190,11 +190,13 @@ Local reviewers read an agent's commits before it pushes. The agent judges what 
 ```
 
 - `self`: a fresh agent on your `review` model. It sees the diff, the issue or PR text and your rules, never the reasoning of the agent that wrote the change, and looks for what is wrong.
-- `agent`: the same prompt for another model or provider, started through the harness Gary runs in. A headless `claude -p` worker reaches only Claude models. `gary doctor` warns when the workers cannot reach the provider.
+- `agent`: the same prompt for another model or provider, started through the harness Gary runs in. A headless `claude -p` worker reaches only Claude models. It then asks the master session, which starts the reviewer where its harness offers the model, like T3 Code with a GitHub Copilot provider. `gary doctor` warns when neither can reach the provider.
 - `cli`: a program on your machine, run with exactly this argv. `{base}`, `{head}` and `{worktree}` become the base commit, the new commit and a read-only checkout of it. No shell runs it, and its environment holds no GitHub token, see [safety.md](safety.md#local-reviewers). It prints JSON findings, `[{ "path", "line", "body" }]`, or plain text, which becomes one finding. `timeoutSec` is 10 to 3600, default 600. The checkout can hold a contributor's files, so name a program that loads no configuration or plugins from it.
 - `maxLocalPasses` is 1 to 5, default 2.
 
 Without `local`, or with `[]`, there is no local review when the instance asks a GitHub review bot. When it asks none, the default is `[{ "kind": "self" }]`. `"local": "off"` turns it off. A contributions instance takes `local` and `maxLocalPasses` too, and its default is the self review.
+
+You can also ask for a second review of one item without any setting. Write it into the note of "Analyze again", like `Review with Claude plus gpt-6.2-sol, then consolidate both`. Gary asks the master session for a reviewer on that model, and the item's review consolidates both. A finding that came from the other model ends with `(found by gpt-6.2-sol)`. When the model is not reachable, the item says so in one finding. The diff and the thread's text go to that model's provider.
 
 The reviewers can only be set in the instance's `config.json`. A profile with a `review` key is invalid, because a CLI reviewer runs a command on your machine.
 

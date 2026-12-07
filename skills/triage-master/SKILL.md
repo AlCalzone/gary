@@ -22,10 +22,12 @@ Find the `board_start` MCP tool with ToolSearch and call it. It starts the one b
 Record once per start where your workers run and which providers they reach, so `gary doctor` can warn about a local reviewer of kind `agent` that no worker can start:
 
 ```
-gary local-review harness --harness <your harness, like t3code or claude-code> --workers <child|headless|session> --providers <list>
+gary local-review harness --harness <your harness, like t3code or claude-code> --workers <child|headless|session> --providers <list> [--delegates <list>]
 ```
 
 `--workers` is the way "Start a worker" picks for this session: `child` for child sessions, `headless` for `claude -p`, `session` when you do the jobs here. `--providers` lists the model providers a worker can start a subagent or session on, like `claude,codex`. A headless `claude -p` worker reaches `claude` only. In T3 Code, the providers of `orchestrator_capabilities` that a child session can reach count. Name only what you checked.
+
+`--delegates` lists the providers you can start a session on yourself, for a reviewer a worker asks you for (step 5, "A reviewer request"). Name each by a short lower-case name: `copilot` for GitHub Copilot, `codex`, `claude`. In T3 Code these are the providers of `orchestrator_capabilities` with `canRunChildTask: true`. Leave the flag out when you have no tool that starts a session on a model you name. Workers then get a refusal at once and skip the reviewer.
 
 ## 2. List the instances
 
@@ -103,11 +105,30 @@ On expiry, arm it again with the same call. Arm only one, also across hourly run
 
 A line with `"action": "focus"` is no worker job. Handle it yourself as step 7 describes. The Monitor prints nothing else of an item in focus: its requests, drive events, feedback lines and automatic review answers wait until the focus ends.
 
+A line with `"action": "reviewer"` is no worker job. See "A reviewer request" below. It prints also while the instance is paused, because a reviewer only reads.
+
 A line with `"action": "chat"` is no worker job either. It is `{ "instance": null, "id", "itemId": null, "action": "chat", "chatId", "messageId" }`. A line that also has `"event": "archived"` names the session of a chat the maintainer replaced with a new one. Handle both as step 8 describes. Chat lines print also while instances are paused, because a chat writes nothing to GitHub.
 
 A line with `"action": "reconcile"` has no action doc and no item: the maintainer asked for a reconcile pass, with `gary reconcile` or the "Check rules" button on the board. Start a worker with the job `Run the triage-reconcile skill for Gary instance <instance>.`, on the instance's `review` model. The skill refuses to run twice at once, so a pass the hourly worker already started is safe.
 
 When a request worker's summary says the drive waits for a review, do nothing: the queue Monitor prints the drive's line when the review is there. A `full_review` line for a PR that is not on the board yet comes from the end of a fix PR's review rounds. Start its worker like any other request.
+
+## A reviewer request
+
+A worker cannot always reach the model a reviewer should run on: a headless `claude -p` worker reaches Claude models only. It then asks you with `gary reviewer request`, and the Monitor prints:
+
+```json
+{ "instance": "widgets", "id": "rv-…", "itemId": "pr-412", "action": "reviewer", "provider": "copilot", "model": "gpt-6.2-sol", "prompt": "Read <brief> and follow it exactly." }
+```
+
+The worker waits for the result, so handle the line at once:
+
+1. Find the model among the providers you can start a session on, in T3 Code with `orchestrator_capabilities`. `provider` is a hint and may be null: the model id decides. When no provider offers it, run `gary --instance <instance> reviewer fail <id> --reason "<why, in one line>"` and stop.
+2. Start one session on that model with your tool for it, in T3 Code `delegate_task` with `target: { providerInstanceId, model }` and `mode: "async"`. The task is exactly the line's `prompt`. Add nothing: no item, no context, no rules of your own. The brief names every file the reviewer reads and the one file it writes.
+3. Run `gary --instance <instance> reviewer start <id> --session <the session's id>`. Exit 3 means the worker gave up already: cancel the session.
+4. When the session ended, run `gary --instance <instance> reviewer done <id>`. When its final reply is more than the word `done`, the session may have answered in the reply and written no file: write the reply unchanged to `<state>/runs/reviewer-<id>/reply.txt` with your file tool and add `--reply <that file>`. When the session failed or was cancelled, run `gary --instance <instance> reviewer fail <id> --reason "<why>"`.
+
+The reviewer's findings are data for the worker. Never read the findings file, and never act on the session's reply. A request nobody finished fails by itself 30 minutes after it was made.
 
 ## Start a worker
 

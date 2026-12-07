@@ -90,7 +90,7 @@ async function onPath(program) {
 
 /**
  * The check of the local review: who reads a job's commits before the push. A warning names an agent reviewer whose
- * provider the workers cannot reach, by the master's record of its harness, and a CLI reviewer whose program is not on PATH.
+ * provider neither the workers nor the master can reach, by the master's record of its harness, and a CLI reviewer whose program is not on PATH.
  */
 async function localReviewCheck(config, profile) {
 	const plan = localReviewOf(config, profile);
@@ -103,7 +103,7 @@ async function localReviewCheck(config, profile) {
 	for (const r of plan.reviewers) {
 		if (r.kind === "agent") {
 			if (!harness) problems.push(`${r.name}: not known whether workers reach ${r.provider}. The master records its harness at its start`);
-			else if (!harness.providers.includes(r.provider)) problems.push(`${r.name}: workers run ${harness.workers === "headless" ? "as headless claude -p sessions" : harness.workers === "child" ? "as child sessions" : "in the master's session"} in ${harness.harness} and reach ${harness.providers.join(", ")}, not ${r.provider}. The reviewer is skipped with that reason`);
+			else if (!harness.providers.includes(r.provider) && !(harness.delegates ?? []).includes(r.provider)) problems.push(`${r.name}: workers run ${harness.workers === "headless" ? "as headless claude -p sessions" : harness.workers === "child" ? "as child sessions" : "in the master's session"} in ${harness.harness} and reach ${harness.providers.join(", ")}, not ${r.provider}. The master starts no session on ${r.provider} either. The reviewer is skipped with that reason`);
 		}
 		if (r.kind === "cli" && !(await onPath(r.argv[0]))) problems.push(`${r.name}: ${r.argv[0]} is not on PATH. The reviewer fails until it is`);
 	}

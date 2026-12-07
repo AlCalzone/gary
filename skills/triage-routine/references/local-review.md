@@ -23,6 +23,7 @@ It keeps its worktree and its claims. Then, for that job:
 2. For each entry of `agents`, start one subagent, all in one message so they run in parallel. The prompt is exactly `Read <brief> and follow it exactly.` with the entry's `brief`. Pass no other context: no item doc, no diff, no notes of the job.
    - `kind: "self"`: the Agent tool, `subagent_type: "general-purpose"`, `model: <review>`.
    - `kind: "agent"`: the tool of your harness that starts a session on another provider, with the entry's `provider` and `model`. In T3 Code that is `delegate_task`. A headless `claude -p` worker reaches only Claude models through the Agent tool, and only by an alias.
+   - `kind: "agent"` without such a tool, like in a headless `claude -p` worker: ask the master. Run `gary reviewer request --model <model> --provider <provider> --brief <brief> --out <out> --item <itemId> --run <run>` with the entry's fields, then `gary reviewer wait <id>` with a timeout of 10 minutes on the call. Exit 5 means the reviewer still runs: run `wait` again. Exit 0 means its findings are in `out`. Exit 3 from either command is a refusal: skip the reviewer with the `refused` text as the reason.
    - When you cannot start the reviewer, run `gary local-review skip <itemId> --reviewer <key> --reason "<why>"`, like `codex is not reachable from a headless claude -p worker.`
 3. When every started reviewer returned, run `gary local-review collect <itemId>`. A reviewer that wrote no findings file counts as failed, and the stage goes on. Skip this step when `pass` already printed `findingsFile`.
 4. Hand the findings back to the job: `{ "localReview": { "worktree", "base", "head", "findingsFile", "pass", "last" } }`. Where your harness can continue a finished subagent, like SendMessage to it, continue the same job with that object. Otherwise start the job again in the same mode, with the same brief plus that object. It goes on in the same worktree.
@@ -32,7 +33,7 @@ Read nothing of the findings yourself. You pass file paths and take back these s
 
 ## Without subagents
 
-When you cannot start subagents, you do the job yourself (SKILL.md, "Subagents or not"). The stage still runs: run `gary local-review pass` and `collect` as above. A `self` reviewer has no fresh context then, because you wrote the change. Skip it with the reason `The worker cannot start subagents, so a self review has no fresh context.` Start an `agent` reviewer when a tool for another provider is there, and skip it with the reason otherwise. Then judge the CLI findings as the job.
+When you cannot start subagents, you do the job yourself (SKILL.md, "Subagents or not"). The stage still runs: run `gary local-review pass` and `collect` as above. A `self` reviewer has no fresh context then, because you wrote the change. Skip it with the reason `The worker cannot start subagents, so a self review has no fresh context.` Start an `agent` reviewer when a tool for another provider is there. Otherwise ask the master with `gary reviewer request` as above, and skip it with the refusal's reason when that fails. Then judge the CLI findings as the job.
 
 ## The summary
 

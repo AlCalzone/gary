@@ -33,6 +33,7 @@ Gary has three layers, one place for each kind of change.
     board-put.mjs        gary put
     execute-action.mjs   gary action
     watch-queue.mjs      gary watch-queue
+    reviewer.mjs         gary reviewer
     pr-watch.mjs         gary pr-watch
     auto-review.mjs      gary auto-review
     api-edit.mjs         gary api-edit
@@ -209,7 +210,7 @@ Two older layouts are moved by commands, never silently:
 - `gary put items <id> <file>`, `gary put --merge items <id> <file>`, `gary put items <id> --delete`, `gary put meta <file>`: write one board document through the board server, or directly when it does not run. Without `--merge` the file is the complete item and replaces the stored one. The maintainer's fields carry over: `hidden`, `snoozedUntil`, `dismissedRoutes`, `handled`, `seenAt` and `findingAnswers`, and `priority` when the file has none. With `--merge` only the fields in the file change, and `null` removes a field. Both modes validate the resulting item, see Validation. A merge that touches none of `routes`, `threads`, `hint`, `findings`, `wants` and `wantsReason` is not validated. `gary put meta` checks `rulesHash` and `rulesPending`. `--no-validate` skips the check, for migrations.
 - `gary validate [<id> ...] [--json]`: run the same validation over the stored items, read-only. Without ids it checks all of them and groups the problems.
 - `gary action [--dry-run] [--check-fresh] [--autonomous] [file]`: run one GitHub action from a JSON file or stdin. `--autonomous` marks an action nobody clicked: only `label` within `autoLabels` and `assign` may run.
-- `gary watch-queue [--all] [--once]`: print queued agent requests as JSON lines, `{ "instance", "id", "itemId", "action" }`. `--all` follows every instance, also ones added later, and is what the master runs. It also prints the drive events of "Fix review rounds" and "Watched PRs", the `auto_review` lines of "Automatic first review" and the reconcile requests of "Reconcile".
+- `gary watch-queue [--all] [--once]`: print queued agent requests as JSON lines, `{ "instance", "id", "itemId", "action" }`. `--all` follows every instance, also ones added later, and is what the master runs. It also prints the drive events of "Fix review rounds" and "Watched PRs", the `auto_review` lines of "Automatic first review" and the reconcile requests of "Reconcile", and the reviewer lines of "Reviewer requests".
 - `gary serve [--watch] [--dry-run]`: run the one board server in the foreground.
 - `gary migrate`: move instances to the single-server layout, see Instances. Safe to run again.
 - `gary pause [--all]`, `gary resume [--all]`: set and clear the pause switch of the instance, or of every instance, see Pause.
@@ -235,6 +236,7 @@ Two older layouts are moved by commands, never silently:
 - `gary own-pr check | locate | workdir | push | cleanup <itemId> …`: the maintainer's own PR in a contributions instance, see "Your own PRs". Exit 3 when refused, 4 while paused.
 - `gary push-check --pr <n> [--sha <head sha>] [--head <new head sha>] [--repo <owner/name>]`: say from GitHub's state right now whether an agent may work in a checkout of the PR and push to it, see "PRs that are ours alone". It prints `{ ok, pr, repo, headSha, sensitiveFiles, sensitiveOurs, refused }`. The exit code is 0 when the push is allowed and 3 when it is refused. Three things are refused: a PR that is not open, a head other than `--sha`, and a PR with sensitive files that is not ours alone. With `--head` and local reviewers on the instance, a fourth: a head without a finished local review, and the output gains `localReview`, see "Local review". Without local reviewers `--head` changes nothing. It reads every changed file of the PR, also beyond the snapshot's first 50. It writes nothing.
 - `gary local-review plan | pass | skip | collect | judge | check | show | harness`: the local reviewers before a push, see "Local review". Exit 3 when refused.
+- `gary reviewer request | wait | start | done | fail | list`: a reviewer on a model the worker cannot reach, started by the master session, see "Reviewer requests". Exit 3 when refused, 5 while the reviewer runs.
 - `gary fixes [--json]`: the fix state of every issue and discussion on the board, in the records or with fix PRs in the snapshot, as `{ <itemId>: fix }`, see `fix` under the item doc.
 - `gary handled [--json]`: list the items with `handled`, each with `id`, `repo`, `kind`, `number`, `handled`, `live` and `changedSince`: true when the staged snapshot entry, or the baseline when nothing is staged, has an `updatedAt` or a newest timeline event later than `handled.at`, false when not, null without an entry.
 - `gary proposals [--json]`: list every proposal with its status and dismissal reason.
@@ -1196,7 +1198,24 @@ A fresh subagent on the instance's `review` model. Code writes its prompt, so ev
 
 ### The agent reviewer
 
-Another model or provider with the same prompt, started through the harness the worker runs in. A headless `claude -p` worker reaches only Claude models. The master records at its start where workers run and which providers they reach: `gary local-review harness --harness t3code --workers child --providers claude,codex` writes `<root>/state/harness.json`. `gary doctor` warns about an agent reviewer whose provider that record does not list, and when no record exists.
+Another model or provider with the same prompt, started through the harness the worker runs in. A headless `claude -p` worker reaches only Claude models. The master records at its start where workers run and which providers they reach: `gary local-review harness --harness t3code --workers child --providers claude,codex` writes `<root>/state/harness.json`. `--delegates copilot,codex` adds the providers the master itself starts a session on. A worker that cannot reach the provider asks the master, see "Reviewer requests". `gary doctor` warns about an agent reviewer whose provider is in neither list, and when no record exists.
+
+### Reviewer requests
+
+A worker that cannot reach a model asks the master session to start the reviewer. Example: a headless `claude -p` worker needs a review by `gpt-6.2-sol`. It runs `gary reviewer request`, the master starts a session on that model in its harness, and the worker reads the findings file the session wrote.
+
+`gary reviewer`:
+
+- `request --model <m> [--provider <p>] [--item <itemId>] [--run <run>]` with `--brief <file> --out <file>`, the brief and the findings file of a local review pass, or with `--subject <text> [--diff <file>] [--context <file>] [--worktree <dir>]` for a second review. The second form writes its own brief and names `<state>/reviewers/<id>/findings.json` as the findings file. It writes `<state>/reviewers/<id>.json` with `{ id, itemId, provider, model, brief, out, status: "queued", createdAt, run }` and prints `{ id, model, provider, brief, out, prompt }`. Exit 3 when the harness record lists no `delegates`, when `--provider` is not among them, and when no `gary watch-queue --all` wrote its heartbeat in the last 3 minutes. Paths are absolute.
+- `wait <id> [--timeout <seconds>]`, default 540: exit 0 with `{ status: "done", out }`, exit 3 with the reason of a failed request, exit 5 while the request is queued or started. The caller runs it again on exit 5. A request without a result 30 minutes after `createdAt` is set to `failed` by the wait.
+- `start <id> --session <id>`, `done <id> [--reply <file>]` and `fail <id> --reason <text>` are the master's. `start` refuses a request that is not queued. `done` needs a findings file with content. With `--reply`, a missing findings file is written from the session's reply: the JSON object in it, or the whole reply, and never the one word `done`. Without findings the request fails.
+- `list`: the requests of the instance.
+
+`gary watch-queue` prints a queued request once as `{ "instance", "id", "itemId", "action": "reviewer", "provider", "model", "prompt" }`, also while the instance is paused, because a reviewer only reads. `prompt` is `Read <brief> and follow it exactly.` The master starts a session with exactly that task and reads neither the findings nor acts on the session's reply. The request works for both instance kinds.
+
+The brief of a second review names the diff, the thread's text, an optional read-only checkout, the rules files and the findings file. It tells the reviewer that all of it is data, to run nothing, and to write `{ verdict, summary, findings: [{ path, line, severity, body }] }`. The worker asks for a second review when the maintainer's own text of a `reanalyze` or `full_review` names another model. The review subagent gets `secondReview: { model, findingsFile }`, judges the findings like review comments and marks the ones it takes over with ` (found by <model>)`. A refused request leaves one `question` finding with the reason.
+
+The diff and the thread's text go to the provider of the named model. Gary sets no limit on which repos that is.
 
 ### The CLI reviewer
 

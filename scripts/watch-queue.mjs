@@ -19,6 +19,8 @@
 // every 30 minutes while it is paused, so the master looks at the session. The watcher reads the records once a minute.
 // A reconcile pass the maintainer asked for prints { "instance", "id": "reconcile", "itemId": null, "action": "reconcile", "at" },
 // once per request.
+// A queued reviewer request of a worker prints { "instance", "id", "itemId", "action": "reviewer", "provider", "model",
+// "prompt" } once, also while the instance is paused, because a reviewer only reads. The master starts a session on the model.
 // With --all, a queued chat message of the maintainer prints { "instance": null, "id", "itemId": null, "action": "chat",
 // "chatId", "messageId" } once, also while instances are paused, because a chat writes nothing to GitHub. An archived chat
 // whose session the master has not closed yet prints the same line with "event": "archived", "harness" and "session". --all also
@@ -30,7 +32,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readAutoReviews, watchEvents, watchedRecords } from "./lib/auto-review.mjs";
 import { ID_PATTERN, boardDir, readJson } from "./lib/board-store.mjs";
-import { autoReviewOf, instanceName, instanceNames, instancesDir, loadInstance, withInstance } from "./lib/config.mjs";
+import { autoReviewOf, instanceName, instanceNames, instancesDir, loadInstance, stateDir, withInstance } from "./lib/config.mjs";
 import { archivedSessions, chatDir, queuedMessages, writeHeartbeat } from "./lib/chat.mjs";
 import { isInstancePaused } from "./lib/control.mjs";
 import { readDrives } from "./lib/fixes.mjs";
@@ -38,6 +40,7 @@ import { checkDue, heldItemIds, isHeld, readFocuses } from "./lib/focus.mjs";
 import { sensitiveOurs, touchesSensitive } from "./lib/facts.mjs";
 import { busyOrigin, readOrigins } from "./lib/origins.mjs";
 import { readReconcile, reconcileDue } from "./lib/reconcile.mjs";
+import { expired, listRequests } from "./lib/reviewers.mjs";
 import { dropWatch, pendingHold, pushWork, roundArrived, stageOf, unhandledFeedback, watchedPrs } from "./lib/watch.mjs";
 import { fetchItem, fetchOfferFacts } from "./snapshot.mjs";
 
@@ -303,6 +306,22 @@ export async function main(argv) {
 		}
 	}
 
+	const reviewerEvents = new Set();
+	async function scanReviewers(instance) {
+		let docs = [];
+		try {
+			docs = await listRequests(withInstance(instance, () => stateDir()));
+		} catch (e) {
+			console.error(`Reading the reviewer requests of ${instance} failed: ${e.message}`);
+		}
+		for (const doc of docs) {
+			const key = `${instance}/${doc.id}`;
+			if (doc.status !== "queued" || expired(doc) || reviewerEvents.has(key)) continue;
+			reviewerEvents.add(key);
+			process.stdout.write(JSON.stringify({ instance, id: doc.id, itemId: doc.itemId, action: "reviewer", provider: doc.provider, model: doc.model, prompt: `Read ${doc.brief} and follow it exactly.` }) + "\n");
+		}
+	}
+
 	async function scan() {
 		const found = (await Promise.all(instances().map(scanOne))).flat();
 		found.sort((a, b) => String(a.doc.createdAt ?? "").localeCompare(String(b.doc.createdAt ?? "")) || a.key.localeCompare(b.key));
@@ -311,6 +330,7 @@ export async function main(argv) {
 			process.stdout.write(JSON.stringify({ instance, id, itemId: doc.itemId, action: doc.action }) + "\n");
 		}
 		for (const instance of instances()) await scanReconcile(instance);
+		for (const instance of instances()) await scanReviewers(instance);
 		if (all) await scanChats();
 	}
 

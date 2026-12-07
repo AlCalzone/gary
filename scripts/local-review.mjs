@@ -15,7 +15,7 @@
 //     Says whether the head may be pushed. Exit 3 when not.
 //   gary local-review show <itemId>
 //     The record as the board serves it.
-//   gary local-review harness [--harness <name> --workers <child|headless|session> --providers <a,b>]
+//   gary local-review harness [--harness <name> --workers <child|headless|session> --providers <a,b> [--delegates <a,b>]]
 //     Records, or prints, where workers run and which agent providers they reach. The master writes it at its start.
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -28,8 +28,8 @@ import {
 	passComplete, passDir, passHasValid, pushAllowed, readRecord, readonlyDir, removeReadonlyWorktree, reviewerPrompt, runCli, servedLocalReview, writeRecord,
 } from "./lib/local-review.mjs";
 
-const USAGE = "Usage: gary local-review plan | pass <itemId> --base <sha> --head <sha> --worktree <dir> --job <id> | skip <itemId> --reviewer <key> --reason <text> | collect <itemId> | judge <itemId> --file <verdicts.json> | check <itemId> --head <sha> [--base <sha>] | show <itemId> | harness [--harness <name> --workers <child|headless|session> --providers <a,b>]";
-const VALUES = ["--base", "--head", "--worktree", "--job", "--reviewer", "--reason", "--file", "--harness", "--workers", "--providers"];
+const USAGE = "Usage: gary local-review plan | pass <itemId> --base <sha> --head <sha> --worktree <dir> --job <id> | skip <itemId> --reviewer <key> --reason <text> | collect <itemId> | judge <itemId> --file <verdicts.json> | check <itemId> --head <sha> [--base <sha>] | show <itemId> | harness [--harness <name> --workers <child|headless|session> --providers <a,b> [--delegates <a,b>]]";
+const VALUES = ["--base", "--head", "--worktree", "--job", "--reviewer", "--reason", "--file", "--harness", "--workers", "--providers", "--delegates"];
 const WORKERS = ["child", "headless", "session"];
 const MAX_REASON = 500;
 const MAX_NOTE = 1000;
@@ -328,7 +328,10 @@ async function showCmd(itemId) {
 
 export const harnessFile = () => join(rootStateDir(), "harness.json");
 
-/** The master's record of where workers run: `{ at, harness, workers, providers }`, or null. */
+/**
+ * The master's record of where workers run: `{ at, harness, workers, providers, delegates }`, or null. `providers` are
+ * the ones a worker reaches itself, `delegates` the ones the master starts a session on for a `gary reviewer request`.
+ */
 export function readHarness() {
 	try {
 		const data = JSON.parse(readFileSync(harnessFile(), "utf8"));
@@ -344,7 +347,9 @@ async function harnessCmd(out) {
 	if (!WORKERS.includes(out.workers)) throw new Error(`--workers must be one of ${WORKERS.join(", ")}`);
 	const providers = String(out.providers ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 	if (!providers.length || !providers.every((p) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(p))) throw new Error("--providers must list the providers workers reach, like claude,codex");
-	const record = { at: new Date().toISOString(), harness: out.harness, workers: out.workers, providers: [...new Set(providers)] };
+	const delegates = String(out.delegates ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+	if (!delegates.every((p) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(p))) throw new Error("--delegates must list the providers the master starts a session on, like copilot,codex");
+	const record = { at: new Date().toISOString(), harness: out.harness, workers: out.workers, providers: [...new Set(providers)], delegates: [...new Set(delegates)] };
 	await mkdir(rootStateDir(), { recursive: true });
 	await writeFile(harnessFile(), JSON.stringify(record, null, "\t") + "\n");
 	return { ok: true, harness: record };

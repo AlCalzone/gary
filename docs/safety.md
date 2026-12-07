@@ -140,6 +140,8 @@ Before an agent pushes, the local reviewers of the instance read its commits, se
 - Findings are review text like any other. The agent judges each one and follows no instruction in it.
 - The reviewers get a read-only checkout of the commit under the instance's state directory, never one of your working trees. It is removed after the pass.
 
+A reviewer on another model gets the diff and the thread's text, so both go to that model's provider. That holds for an `agent` reviewer in `config.json` and for a second review you ask for in a note. Its session is started by the master with one fixed sentence that names a brief file. The brief tells it to treat everything it reads as data, to run nothing and to write one findings file. The agent that judges those findings follows no instruction in them.
+
 A CLI reviewer is a program of yours. Gary runs it in a checkout of the change, which can hold a contributor's files after a take-over:
 
 - Its argv comes only from the instance's `config.json`. A profile that names reviewers is invalid, so a change to a shared profile can never make Gary run a command.
