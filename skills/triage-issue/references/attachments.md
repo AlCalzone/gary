@@ -23,10 +23,12 @@ Keep the files away from anything that runs code.
    curl -fsSL --proto '=https' --max-filesize 209715200 -o <scratch>/files/file-1.gz '<url>'
    ```
 3. Check the type with `file <path>` before unpacking.
-4. Unpack inside the same directory:
-   - `.gz`: `gunzip -k <file>`.
-   - `.zip`: list it first with `unzip -l`. Skip archives with entries containing `..` or starting with `/`. Then `unzip -n -d <scratch>/files/zip-1 <file>`.
-   - `.tar.gz`: list with `tar -tzf`, apply the same checks, then `tar -xzf <file> --no-same-owner -C <scratch>/files/tar-1`.
+4. Unpack inside the same directory. Go by the type `file` reports:
+   - gzip, bzip2, xz or zstd: `gunzip -k`, `bunzip2 -k`, `unxz -k` or `unzstd -k <file>`.
+   - zip: list it first with `unzip -l`. Skip archives with entries containing `..` or starting with `/`. Then `unzip -n -d <scratch>/files/zip-1 <file>`.
+   - tar, also compressed (`.tar.gz`, `.tar.xz`, `.tar.bz2`, `.tar.zst`): list with `tar -tf`, apply the same checks, then `tar -xf <file> --no-same-owner -C <scratch>/files/tar-1`.
+   - Unpack again what comes out compressed, like rotated `zwavejs_<date>.log.gz` files inside a zip.
+   - 7z, rar or password-protected archives: ask for a zip or a plain `.log` file.
 5. Never execute, source or `require` anything from that directory. Pass paths to tools as arguments.
 
 Files can contain keys, tokens and network identifiers. Quote no secret in the doc or in replies, and delete the directory when the triage is done.
