@@ -59,8 +59,11 @@ const ANNOUNCED = new Set(["snapshot", "put", "action", "link-escalated"]);
 // `gary focus` refuses every item of that kind itself, apart from the maintainer's own PR
 const MAINTAINER_ONLY = new Set(["fix-record", "link-escalated", "fix-review", "pr-watch", "pr-origin", "api-edit", "auto-review", "push-check", "reconcile", "shadow"]);
 
-/** Refuses a command a contributions instance cannot run, with exit 3 and one JSON line. */
-function refusedByKind(command) {
+/**
+ * Refuses a command a contributions instance cannot run, with exit 3 and one JSON line.
+ * `reconcile due` answers "not due" with exit 0 instead, because the hourly routine runs it for every kind.
+ */
+function refusedByKind(command, args) {
 	if (!MAINTAINER_ONLY.has(command)) return false;
 	let kind;
 	try {
@@ -70,6 +73,12 @@ function refusedByKind(command) {
 		return false;
 	}
 	if (kind !== "contributions") return false;
+	if (command === "reconcile" && args[0] === "due") {
+		const reason = `${instanceName()} is a contributions instance. It has no profile rules to reconcile.`;
+		const data = { ok: true, instance: instanceName(), kind, due: false, reasons: [], running: false, removed: [], reason };
+		console.log(args.includes("--json") ? JSON.stringify(data, null, 2) : `Not due: ${reason}`);
+		return true;
+	}
 	const result = `gary ${command} needs a maintainer instance. ${instanceName()} is a contributions instance: it has no profile, bot or checkout, and Gary writes nothing to GitHub for it.`;
 	console.log(JSON.stringify({ ok: false, kind, result }));
 	console.error(result);
@@ -112,7 +121,7 @@ try {
 			if (out.error) process.exitCode = 2;
 		}
 	} else if (Object.hasOwn(COMMANDS, command)) {
-		if (refusedByKind(command)) process.exit();
+		if (refusedByKind(command, args)) process.exit();
 		if (ANNOUNCED.has(command)) console.error(`Instance ${instanceName()}.`);
 		const [module, fn] = COMMANDS[command];
 		await (await import(module))[fn](args);

@@ -254,10 +254,13 @@ const actionFile = join(T, "action.json");
 writeFileSync(actionFile, JSON.stringify({ repo: "other/lib", action: "comment", kind: "issue", number: 4, text: "hi" }));
 r = cli(["action", actionFile], { FAKE_GH_WRITES: join(T, "writes.log") });
 check("gary action refuses for a contributions instance", r.status !== 0 && /writes nothing to GitHub/.test(r.stdout), r.stdout + r.stderr);
-for (const args of [["pr-watch", "list", "--json"], ["link-escalated"], ["pr-origin"], ["fix-review", "start", "--pr", "1"], ["reconcile", "due", "--json"], ["auto-review", "list"], ["push-check", "--pr", "1"]]) {
+for (const args of [["pr-watch", "list", "--json"], ["link-escalated"], ["pr-origin"], ["fix-review", "start", "--pr", "1"], ["reconcile", "start", "--json"], ["auto-review", "list"], ["push-check", "--pr", "1"]]) {
 	r = cli(args);
 	check(`gary ${args[0]} refuses with exit 3`, r.status === 3 && JSON.parse(r.stdout).kind === "contributions", r.stdout + r.stderr);
 }
+r = cli(["reconcile", "due", "--json"]);
+const notDue = r.status === 0 ? JSON.parse(r.stdout) : {};
+check("gary reconcile due answers not due with exit 0", notDue.ok === true && notDue.due === false && notDue.kind === "contributions" && /contributions instance/.test(notDue.reason), r.stdout + r.stderr);
 check("gary focus list still answers", cli(["focus", "list", "--json"]).status === 0);
 r = cli(["focus", "brief", "other.lib.issue-4", "--harness", "t3code"]);
 const discuss = JSON.parse(r.stdout);

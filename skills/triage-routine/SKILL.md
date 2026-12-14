@@ -47,7 +47,7 @@ Reference files, read when you reach the step that needs them:
 - **Step 8.** Write the items with `gary put` as usual. There are no autonomous changes.
 - **Step 9.** Line 2 of the summary is `Reviews: 12 quick, 4 FYI, 3 quiet, 1 review draft, 2 held.` `pendingReviews` in `meta.json` is 0.
 - **Step 9a.** The learn pass may run. Its proposals target `personal.md` only, because there is no profile.
-- **Step 9b.** Skip the reconcile pass. `gary reconcile` exits 3 for this kind.
+- **Step 9b.** Skip the reconcile pass. `gary reconcile due` always answers `due: false` for this kind, and every other `gary reconcile` command exits 3.
 
 ## Models
 
@@ -350,7 +350,7 @@ After the reply of step 9, check whether a learning pass is due: this is the fir
 
 ### 9b. Reconcile
 
-Then run `gary reconcile due --json`. It prints `{ due, reasons, running, removed, … }`. `due` is true when the last reconcile pass is 7 days old or missing (`interval`), when a name rules can refer to was renamed or removed in the core since the last pass (`names`), or when the maintainer asked for a pass (`requested`). In a paused run, skip this step. If it is due, start one background subagent with the `triage-reconcile` skill, `model: <review>` and the paths. Do not wait for it, and do not let its failure fail the run. The skill runs `gary reconcile start` itself, which refuses a second pass while one runs. Without subagents, skip the pass and note `Reconcile due.` in `summary.txt`, so the master can start it.
+In a contributions instance, skip this step. Otherwise run `gary reconcile due --json`. It prints `{ due, reasons, running, removed, … }`. `due` is true when the last reconcile pass is 7 days old or missing (`interval`), when a name rules can refer to was renamed or removed in the core since the last pass (`names`), or when the maintainer asked for a pass (`requested`). In a paused run, skip this step. If it is due, start one background subagent with the `triage-reconcile` skill, `model: <review>` and the paths. Do not wait for it, and do not let its failure fail the run. The skill runs `gary reconcile start` itself, which refuses a second pass while one runs. Without subagents, skip the pass and note `Reconcile due.` in `summary.txt`, so the master can start it.
 
 ### 10. Request jobs
 
