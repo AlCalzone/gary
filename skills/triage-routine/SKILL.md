@@ -25,7 +25,7 @@ Every rule has up to three layers. Read them in this order: the core reference, 
 
 `personal.md` may name writing rules for prose. Apply them to every briefing and every suggested reply, and pass them on to subagents.
 
-Reference files, read when you reach the step that needs them:
+Reference files, read when you reach the step that needs them. A bare `references/<file>` in this skill is `${CLAUDE_SKILL_DIR}/references/<file>`, which is `<core>/skills/triage-routine/references/<file>`. There is no `<core>/references`. A reference named next to another skill, like `references/own-pr.md` for `triage-review-pr`, is in that skill's `references/` directory.
 
 - `${CLAUDE_SKILL_DIR}/references/board-db.md`: reading and writing the board store.
 - `${CLAUDE_SKILL_DIR}/references/accounts.md`: the three account setups, who writes, git identity, who counts as "us".
