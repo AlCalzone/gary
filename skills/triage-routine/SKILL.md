@@ -197,7 +197,7 @@ While paused, each attempt is refused and recorded in `would-have.json`. A refus
 
 ### 4b. Rule changes
 
-Compute one hash over the rule files you read: the core references for the instance's kind, the profile's `rules/*.md` and `templates/*.md`, and the `<personal>` files, in sorted path order, like `cat <files> | sha256sum`. Compare it with `rulesHash` in `meta.json` from the previous run. When it differs:
+Run `gary rules-hash --json`. It prints `hash`, the `previous` value from `meta.json`, `changed` and the hashed `files`. Never compute the hash yourself in any other way, like with `sha256sum`. Never try to reproduce a stored value. When `changed` is true:
 
 - Re-run the quick classification of step 5 for every stored item with `reviewDepth: "quick"`, also unchanged ones.
 - Mark every item with `reviewDepth: "full"` as a full-review candidate, oldest `reviewedAt` first, within the normal `maxFullReviewsPerRun`. The rest waits for later runs, because their `rulesHash` in `meta.json` stays behind until they are reviewed. Keep the list of those items in `meta.json` as `rulesPending` and work it down first in later runs.
@@ -323,7 +323,7 @@ Assign `priority` within each category once all docs of the run are in, over all
 
 ### 9. Status, commit, reply
 
-Write `meta.json` with `gary put meta <file>`: `lastRunAt`, `lastRunSummary`, `pendingReviews` (count of items at `pending` after this run), `staleIssues` and `staleDiscussions` from the snapshot, `rulesHash` from step 4b, and `rulesPending` while full reviews from a rule change remain.
+Write `meta.json` with `gary put meta <file>`: `lastRunAt`, `lastRunSummary`, `pendingReviews` (count of items at `pending` after this run), `staleIssues` and `staleDiscussions` from the snapshot, `rulesHash` set to the `hash` that `gary rules-hash` printed in step 4b, and `rulesPending` while full reviews from a rule change remain.
 
 Run `gary snapshot --commit` only after all items are written. If any item write failed, skip the commit. The next run then sees the same items as changed and retries them. Delete `<state>/run.lock`.
 

@@ -196,7 +196,7 @@ The maintainer's fields in an item are `snoozedUntil`, `hidden` and `dismissedRo
 
 ```jsonc
 { "lastRunAt": "ISO", "lastRunSummary": "…", "pendingReviews": 12, "staleIssues": 240, "staleDiscussions": 500,
-  "rulesHash": "…",                // optional: hash of the rules the last run read
+  "rulesHash": "…",                // optional: the `hash` of `gary rules-hash` in the last run
   "rulesPending": ["pr-12"] }      // optional: item ids still to triage again under the current rules
 ```
 

@@ -193,6 +193,14 @@ It also prints lines for things it polls:
 
 `gary validate` runs the same validation as `gary put` over every stored item, read-only, and prints the problems grouped by rule. `gary validate pr-412 issue-398` checks only those. `--json` prints the result as JSON. It exits with 1 when an item fails.
 
+### gary rules-hash
+
+```sh
+gary rules-hash --json   # { hash, previous, changed, files }
+```
+
+The hourly run compares the rules with the last run's through this command. See [Intent that outlives a run](#intent-that-outlives-a-run).
+
 ### gary decisions and gary proposals
 
 `gary decisions --since <ISO> --json` prints the entries of the decision log. `gary proposals` lists every proposal with its status. See [Learning](#learning).
@@ -317,7 +325,7 @@ When a safety filter stopped the agent, or its analysis failed three times, the 
 
 An item doc may carry `wants: { labels: { add: [], remove: [] }, assignees: [] }` with a one-sentence `wantsReason`. The classification writes it. Every hourly run compares it with the item's current labels and assignees in the snapshot and attempts what is missing with `gary action --autonomous`, whether or not the item changed. Every hourly run also considers all stored items with a `follow_up` route as agent and no `Draft fix` link, up to `maxAutoFixesPerRun`. While paused, both go into `runs/<run>/would-have.json` as `[{ itemId, action, params, reason }]`, and after `gary resume` the next run attempts them again from the current state.
 
-`meta.json` carries `rulesHash`, a hash over the rule files the routine read. When it changes, the routine re-classifies every quick item and queues the full ones for review within the normal budget, tracked in `rulesPending`.
+`meta.json` carries `rulesHash`, the hash `gary rules-hash` computes over the rule files a classifier reads. The command fixes the file list and its order and prints `{ hash, previous, changed, files }`, with `previous` from `meta.json`. When the hash changes, the routine re-classifies every quick item and queues the full ones for review within the normal budget, tracked in `rulesPending`.
 
 ## Facts and tiers
 
