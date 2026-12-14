@@ -150,7 +150,11 @@ export function validateItem(id, doc, { mode, profile, repos: repoList, fix = nu
 	checkSeries(item, err);
 	// The routine ranks only items with routes, so an item without routes may have no priority
 	const ranked = Array.isArray(item.routes) && item.routes.length > 0;
-	if ((ranked || item.priority != null) && (!Number.isInteger(item.priority) || item.priority < 0)) err("priority", "priority must be a whole number");
+	if (ranked && item.priority == null) {
+		err("priority", "priority is missing. An item with routes needs its rank in its category, a whole number with 1 at the top. This item has no stored priority for gary put to keep. Set it in the doc");
+	} else if (item.priority != null && (!Number.isInteger(item.priority) || item.priority < 0)) {
+		err("priority", `priority must be a whole number from 0, not ${JSON.stringify(item.priority)}`);
+	}
 	if (item.effortMinutes === undefined) err("effortMinutes", `effortMinutes is required: the minutes the maintainer needs, one of ${EFFORTS.join(", ")}`);
 	else if (!EFFORTS.includes(item.effortMinutes)) err("effortMinutes", `effortMinutes must be one of ${EFFORTS.join(", ")}, not ${JSON.stringify(item.effortMinutes)}`);
 	if (!DEPTHS.includes(item.reviewDepth)) err("reviewDepth", `reviewDepth must be one of ${DEPTHS.join(", ")}`);

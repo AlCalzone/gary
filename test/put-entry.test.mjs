@@ -1,4 +1,5 @@
 // gary put --entry: the GitHub-derived fields come from the snapshot entry, in the stored form, before validation.
+// Also the validator's messages for a missing or wrong priority.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -79,6 +80,18 @@ const discDoc = { ...doc, kind: "discussion", number: 35, url: disc.url, title: 
 r = gary("put", "items", "disc-35", file("disc.json", discDoc), "--entry", snapshot);
 item = stored("disc-35");
 check("a discussion gets isAnswered and discussionCategory from the entry", json(r).ok === true && item.isAnswered === disc.isAnswered && item.discussionCategory === disc.category && item.title === disc.title && !("mergeable" in item), r.stdout + JSON.stringify(item));
+
+// Priority: a new item with routes has none stored to keep
+const issue = entries.find((e) => e.id === "issue-23");
+const issueDoc = { ...discDoc, kind: "issue", number: 23, url: issue.url, isAnswered: undefined, priority: undefined };
+r = gary("put", "items", "issue-23", file("issue.json", issueDoc), "--entry", snapshot);
+check("a new item with routes and no priority is refused with what to do", r.status === 1 && json(r).problems?.some((p) => p.startsWith("priority is missing.") && p.includes("1 at the top") && p.includes("Set it in the doc")), r.stdout + r.stderr);
+r = gary("put", "items", "issue-23", file("issue.json", { ...issueDoc, priority: "2" }), "--entry", snapshot);
+check("a priority that is no whole number names the value", r.status === 1 && json(r).problems?.includes('priority must be a whole number from 0, not "2"'), r.stdout + r.stderr);
+r = gary("put", "items", "issue-23", file("issue.json", { ...issueDoc, priority: 4 }), "--entry", snapshot);
+check("with a priority it goes through", json(r).ok === true, r.stdout + r.stderr);
+r = gary("put", "items", "issue-23", file("issue.json", issueDoc), "--entry", snapshot);
+check("a later doc without priority keeps the stored one", json(r).ok === true && stored("issue-23").priority === 4, r.stdout + r.stderr);
 
 r = gary("put", "items", "pr-12", file("doc.json", { ...doc, reviewDecision: "review_required" }));
 check("without --entry a wrong reviewDecision names the value and the flag", r.status === 1 && json(r).problems?.some((p) => p.includes('not "review_required"') && p.includes("gary put --entry")), r.stdout + r.stderr);
