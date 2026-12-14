@@ -81,6 +81,7 @@ const which = (args, opts) => {
 t.check("inside a checkout", which([], { cwd: join(widgetsCheckout, "src") }) === "widgets");
 t.check("inside a worktree of the checkout", which([], { cwd: worktree }) === "widgets");
 t.check("a clone whose origin is the repo, ssh form, other case", which([], { cwd: gadgetsClone }) === "gadgets");
+t.check("inside the instance directory", which([], { cwd: join(root, "instances", "gadgets", "state") }) === "gadgets");
 t.check("GARY_INSTANCE wins over the directory", which([], { cwd: widgetsCheckout, extra: { GARY_INSTANCE: "gadgets" } }) === "gadgets");
 t.check("--instance before the command wins over GARY_INSTANCE", which(["--instance", "third"], { cwd: widgetsCheckout, extra: { GARY_INSTANCE: "gadgets" } }) === "third");
 r = gary(["paths", "--instance=gadgets"], { cwd: widgetsCheckout });

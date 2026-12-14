@@ -187,7 +187,7 @@ Several instances can live on one machine, one per repository, each with its own
 
 1. `--instance <name>`, before or after the command, like `gary --instance widgets snapshot`,
 2. the environment variable `GARY_INSTANCE`,
-3. the working directory: it lies inside an instance's `checkout` (compared by real path), it is a git worktree of that checkout (same `git rev-parse --git-common-dir`), or its git `origin` remote is the instance's `repo` (https or ssh form, case does not matter),
+3. the working directory: it lies inside the instance directory `<root>/instances/<name>`, it lies inside an instance's `checkout` (compared by real path), it is a git worktree of that checkout (same `git rev-parse --git-common-dir`), or its git `origin` remote is the instance's `repo` (https or ssh form, case does not matter),
 4. the only instance, when exactly one exists.
 
 Otherwise the command fails and lists the instances with the hint to pass `--instance`. It never falls back silently. Two matching instances fail the same way.

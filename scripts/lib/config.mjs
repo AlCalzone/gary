@@ -327,7 +327,7 @@ export function instanceFacts(name) {
 	return { name, dir, config, repo, checkout };
 }
 
-/** The instances the directory belongs to: inside a checkout, a worktree of it, or a clone whose origin is the repo. */
+/** The instances the directory belongs to: inside the instance directory, a checkout, a worktree of it, or a clone whose origin is the repo. */
 export function matchDirectory(cwd, names = instanceNames()) {
 	const here = realOrNull(cwd);
 	if (!here) return [];
@@ -339,6 +339,8 @@ export function matchDirectory(cwd, names = instanceNames()) {
 	const hereRepo = remoteRepo(git(here, ["remote", "get-url", "origin"]));
 	return names.filter((name) => {
 		const f = instanceFacts(name);
+		const home = realOrNull(f.dir);
+		if (home && (here === home || here.startsWith(home + sep))) return true;
 		const checkout = f.checkout ? realOrNull(f.checkout) : null;
 		if (checkout && (here === checkout || here.startsWith(checkout + sep))) return true;
 		if (checkout && hereCommon && common(checkout) === hereCommon) return true;
