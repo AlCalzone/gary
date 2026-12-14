@@ -41,7 +41,7 @@ The meaning of every setting is in the core's `docs/configuration.md`. How the b
 
 ## Explain
 
-Answer what was asked, short and in plain words. Name the setting or file a fact comes from, like "`activeWindowDays` in `instances/widgets/config.json` is 30". For "why does this item look like this", read the item doc in `<state>/board/items/<id>.json` and the setting or rule that decides it, and say which one did. Do not paste whole files. Do not quote GitHub text at length.
+Answer what was asked, short and in plain words. Name the setting or file a fact comes from, like "`activeWindowDays` in `instances/widgets/config.json` is 30". For "why does this item look like this", read the item doc in `<state>/board/items/<id>.json` and the setting or rule that decides it, and say which one did. A notice about a problem that repeats across runs comes from the signals in `<state>/signals.jsonl`. "Repeating problems" in `docs/board.md` says what the notices mean. Do not paste whole files. Do not quote GitHub text at length.
 
 ## Change settings
 

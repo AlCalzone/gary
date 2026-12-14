@@ -318,6 +318,10 @@ The server pushes a `board` event when `signals.jsonl` or `health.json` changes.
 
 The server is the one writer of `<state>/health.json`: `{ "<key>": { "fixedAt" } | { "snoozedUntil" } | { "dismissedSince" } }`. A fixed problem stays hidden until its signal comes back after the fix. Each write drops the entries of problems that are no longer open. A key that is not open answers `{ ok: false, result: "This problem has cleared. Reload the board." }`.
 
+### Board
+
+The page shows each problem as a notice in the settings box above the groups: on the instance's tab, and on "All" with the instance's title in front. A notice is never collapsed. It shows the title, the text, the fix as a button when there is one, "Snooze 7 days" and "Dismiss". The page sends the instance and the key, never a value. It shows no counts of threads and no estimates.
+
 ## Categories
 
 This section is in [spec/items.md](spec/items.md#categories).

@@ -237,6 +237,10 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.015em; margin: 0; }
 .settings-banner p .i { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--warn); }
 .settings-error { margin: 8px 0 0 24px; padding: 8px 10px; border-radius: 6px; background: var(--surface); font: 12.5px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
 .settings-warnings { font-size: 12.5px; color: var(--muted); }
+/* A problem that repeats across runs: the settings banner with buttons below the sentence */
+.gary-problem .problem-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0 24px; }
+.gary-problem .problem-status { margin: 8px 0 0 24px; font-size: 13px; }
+.gary-problem .problem-status:empty { display: none; }
 .settings-warnings summary { cursor: pointer; }
 .settings-warnings ul { margin: 6px 0 0; padding-left: 18px; }
 /* Project tabs: quiet text, the current one underlined in ink. No counts, the plan says enough. */
@@ -4333,6 +4337,12 @@ function renderSettings() {
         h("pre", { class: "settings-error", text: error })));
     }
   }
+  // Problems that repeat across runs show on the instance's tab and on All, never collapsed
+  for (const inst of scope) {
+    for (const p of Array.isArray(inst.problems) ? inst.problems : []) {
+      if (str(p.key) && str(p.title)) out.push(problemNotice(inst, p));
+    }
+  }
   // Warnings only on the instance's own tab: they are housekeeping, not a reason to stop
   const own = multiInstance() ? (state.tab === "all" ? [] : scope) : scope;
   for (const inst of own) {
@@ -4348,6 +4358,40 @@ function renderSettings() {
   if (box.dataset.sig !== sig) {
     box.dataset.sig = sig;
     box.replaceChildren(...out);
+  }
+}
+
+// The server builds every word of a problem notice from numbers, command names and validator codes
+function problemNotice(inst, p) {
+  const who = multiInstance() ? (inst.title || inst.name) + ": " : "";
+  const status = h("div", { class: "problem-status", role: "status" });
+  const box = h("section", { class: "settings-banner gary-problem", "data-key": str(p.key), "data-instance": inst.name });
+  const fix = p.fix && str(p.fix.label);
+  const button = (action, label, primary) => h("button", {
+    class: primary ? "btn intent-think primary" : "btn quiet", type: "button", text: label,
+    onclick: () => problemAction(inst, p, action, box, status),
+  });
+  box.append(
+    h("p", null, icon("alert"), h("span", null, h("strong", { text: who + str(p.title) + "." }), " ", str(p.text))),
+    h("div", { class: "problem-actions" },
+      fix ? button("problem_fix", fix, true) : null,
+      button("problem_snooze", "Snooze 7 days"),
+      button("problem_dismiss", "Dismiss")),
+    status);
+  return box;
+}
+
+async function problemAction(inst, p, action, box, status) {
+  const buttons = [...box.querySelectorAll("button")];
+  for (const b of buttons) b.disabled = true;
+  status.replaceChildren(h("span", { class: "status running" }, icon("send"), h("span", { text: "Sending to the board server" })));
+  try {
+    if (!state.mcp) throw Object.assign(new Error("No server"), { code: "server_not_connected" });
+    const res = await state.mcp.callTool(SERVER, action, { instance: inst.name, key: str(p.key) });
+    status.replaceChildren(h("span", { class: "status done" }, icon("doneCheck"), h("span", { text: resultString(res && res.payload && res.payload.result) || "Done." })));
+  } catch (e) {
+    for (const b of buttons) b.disabled = false;
+    status.replaceChildren(h("span", { class: "status failed" }, icon("alert"), h("span", { text: routeFailure(e, { type: "chore" }) })));
   }
 }
 

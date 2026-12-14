@@ -119,6 +119,23 @@ Gary uses the board's own buttons for that: Got it, snooze, hide, show again, di
 
 The master session hands your message to a chat session, so the answer takes a moment. When the master is not running, the dialog says so. Your message then waits for the next hourly run. There is one chat at a time, and every open board shows it. It stays when you close the dialog or reload the page. "New chat" archives it and starts over, and Gary closes the old chat's session.
 
+## Repeating problems
+
+When something goes wrong in 3 of the last 6 hourly runs, a notice shows above the board, on the project's tab and on "All":
+
+```
+Contributions: The snapshot was cut in 5 of the last 6 runs. Each time it stopped at maxItems 150, so threads past that limit are missing from the board.
+[Raise maxItems to 210]  [Snooze 7 days]  [Dismiss]
+```
+
+Gary counts three things: a snapshot cut at `maxItems`, a `gary` command that failed for workers, and item docs that `gary put` rejected for the same check. The notice names the command or the check and says what to do.
+
+- The fix button, when there is one, writes the setting into the instance's `config.json`. The notice goes away and comes back only if the problem does.
+- "Snooze 7 days" hides the notice for a week.
+- "Dismiss" hides it until the problem stops. If it starts again later, the notice comes back.
+
+A notice also goes away by itself after 3 runs without the problem.
+
 ## Items Gary could not analyze
 
 Such an item shows one card that opens the thread on GitHub. That happens when the model's safety filter stopped the agent, or the analysis failed three times. "Analyze again" retries.
