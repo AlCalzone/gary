@@ -4,6 +4,8 @@ Gary is maintainer triage for one GitHub repository. An hourly Claude routine re
 
 The examples below use the project `acme/widgets`, the maintainer `octocat` and the bot `widgets-bot`.
 
+The agents' part of the contract is in `spec/`: [spec/items.md](spec/items.md) holds the item doc, its categories, its checks and the other doc shapes, [spec/routes.md](spec/routes.md) the routes, who acts, the accounts and the actions. Each file fits in one Read, and a worker reads only those. This file is the rest of the contract, for work on Gary itself. A section it names that is not here is in one of them.
+
 ## Decisions
 
 - **Runtime**: one master Claude session per machine. An hourly scheduled task posts ``Run the triage-master skill. Models come from `gary models`.`` into it. The master owns the one board server and the one queue watcher, and starts one worker per instance for the hourly triage and one per agent request. Workers report only through the instance's state directory. Classification, reviews, triage and fixes run in workers or subagents, so the master's context stays small across runs. Each of the three levels has its model set in `models`, see "Models".
@@ -251,21 +253,7 @@ Environment: `GARY_HOME` moves the root, and `GARY_INSTANCE` picks the instance.
 
 ## Accounts
 
-`me` is the maintainer's GitHub login. `gh` acts for the maintainer with the login stored by `gh auth login`. `bot` is a second account with its own token, or `null`. The account mode follows from the config:
-
-- `bot`: a bot is configured. Every GitHub write of Gary's code runs as the bot.
-- `own`: no bot, `allowOwnTokenPushes: true`. Bot routes without a prefill run under the maintainer's stored login after a check that this login is `me`.
-- `none`: no bot, `allowOwnTokenPushes: false`. Gary's code writes nothing to GitHub, except `request_review` for a review bot's review.
-
-Rules:
-
-- Without a bot, every route that would run as the bot becomes prefill for the maintainer where a prefill exists: reply, request_logs, reopen, a follow-up issue, a review body, the close of a move. Routes without a prefill (inline review comments, transfer, chores) are offered only in `own` mode, and the card shows the maintainer's avatar.
-- Agent routes that push (`address_review`, `take_over`, `revise`, `drive`, `format`, a fix) need the `bot` or `own` mode. Otherwise the routine does not offer them and the server refuses them. The same holds for the API edit, which the server commits itself.
-- `request_review` with `reviewer: "copilot"` or the login of a review bot with `trigger: "request"` runs under the maintainer's login in every mode, after the check that the login is `me`, or with `as: "bot"` under the bot's token. The helpers in `scripts/lib/gh.mjs` send only that one mutation or REST request.
-- A review bot with `trigger: { comment }` gets its comment from `postReviewTrigger` in `scripts/lib/gh.mjs`, under the same account as a review request. It posts exactly the profile's text and takes nothing from a request, an item or an agent. Only `gary fix-review start`, `gary pr-watch review` and the server's request after an API edit call it. No `gary action` and no MCP tool reaches it.
-- `request_review` with `reviewer: "maintainer"` runs under the account of the current mode like every other write. In the `own` mode that account is the maintainer's own login, so the request is skipped. In the `none` mode it is refused.
-- With `escalateAs: "me"`, a click on the escalate button of a `move` to `issue` route posts the profile's `botCommands.escalate` on the discussion under the maintainer's login, in every mode, after the same login check. See "Escalate". With a bot configured, these helpers are the only code that reaches the maintainer's login.
-- The bot commands are the values of `botCommands` and the trigger comments of `reviewBots`. No text the bot posts and no text an agent writes may contain one. Code checks it in `gary action`, the item check, the API edit, the answers to findings and the review drafts of a contributions instance, which check the trigger comments of every maintainer instance. The escalate button and `postReviewTrigger` are the only places a command is posted.
+This section is in [spec/routes.md](spec/routes.md#accounts).
 
 ## Pause
 
@@ -284,90 +272,15 @@ While paused:
 
 ## Categories
 
-Each item has exactly one `category`. It names the kind of move the maintainer makes. A contributions instance adds `fyi`, see "Contributions":
-
-1. Act (`act`): something is due or time-critical. An item with a due date (see "Due dates"), a release blocker, a security report, a regression in the latest release.
-2. Unblock (`unblock`): someone outside our side waits on the maintainer and cannot go on without them. A reporter who waits for the maintainer's answer or diagnosis, a contributor PR that waits for the maintainer's review, a question an agent asked the maintainer.
-3. Land (`land`): the work is nearly done, and the maintainer's final step finishes it. A merge, an approval, closing a solved issue, finishing what Gary pushed or a job the maintainer asked for. A series of related items that together finish a feature counts too, see "Series".
-4. Decide (`decide`): it needs the maintainer's judgment, and nobody waits actively. Design questions, feature requests, fix or won't fix, backlog `Implement:` cards, and what only real hardware can settle. A contribution that needs a design decision before a code review makes sense is `decide` too, even while its contributor waits.
-
-`needsHardware: true` flags an item that cannot be reproduced with the project's test setup. It is no category. The row shows a quiet `hardware` chip.
-
-Items written before categories carry `section`. The validator, `gary put`, the server and the page map it: `active` to `unblock`, `easy` and `almost` to `land`, `review` to `unblock` for an item with `authorType: "contributor"` and to `land` otherwise, `deferred` to `decide`, and `hardware` to `decide` with `needsHardware: true`. `gary put` writes the mapped form. The routine's rule hash changes with the rule files, so every open item is classified again once (routine skill, step 4b).
-
-### Due dates
-
-A due date comes only from GitHub, attached to the issue or PR: its milestone's `dueOn`, or a date field of one of its GitHub Projects (v2) items whose name is in the profile's `dueDateFields`, matched without regard to case. The earliest one wins. Text in the thread never sets one. The snapshot puts `dueAt` (`YYYY-MM-DD`) and `dueSource`, like `milestone 2026.12` or `project "Roadmap" · Target date`, into the entry and its `facts`. Reading project items needs the `read:project` scope. The snapshot checks it with one small query per run and skips project dates without it. `gary doctor` says so. Discussions have neither milestones nor project items.
-
-### Series
-
-A series is a group of related open items that together finish one feature. The snapshot finds it from GitHub facts only:
-
-- Stacked PRs: a PR whose base branch is the head branch of another open PR in the repository builds on it.
-- Sub-issues: an issue follows its parent issue.
-- A PR that closes an issue of such a series joins it, after that issue.
-
-Wording like "part 2 of 3" or "part of #1234" never makes a series on its own. Each item of a series carries `series: { id, title, position, size, unready? }`: the id and title of its first item, its own place, and the number of items. A draft PR without its own entry still counts as a part. `unready` is the number of PRs in the series that cannot be merged yet: a draft, conflicts, failing CI or requested changes. It is absent when every PR could be merged. While it is set, no part of the series recommends `merge`, and `gary put` refuses an item that does. `merge` may be an alternative route. The order follows the links: a base before the PR stacked on it, a parent before its sub-issues, and the number where the links leave it open. `gary item` takes the series from the last snapshot.
+This section is in [spec/items.md](spec/items.md#categories).
 
 ## Who acts
 
-Every route has an actor in `as`.
-
-- `"me"`: the maintainer acts on GitHub under their own account. The board never does it for them. The button copies the route's text and opens the right GitHub page. The maintainer pastes and presses the final button there. This covers replies to people, every close and merge, also when they carry a comment.
-- `"bot"`: the server executes the route after the click, as the bot or, in `own` mode, under the maintainer's login. See Accounts.
-- `"agent"`: the click queues a request. The master session picks it up within seconds and an agent does the work. What it pushes or posts goes out as the bot.
-
-The server serves every route with `actor`, who acts after a click in the current account mode: `me`, `bot`, `own`, `agent` or `unavailable`. A move to a repository carries `actors` with one entry per button.
+This section is in [spec/routes.md](spec/routes.md#who-acts).
 
 ## Routes
 
-A route is one way to resolve an item. The agent builds each dialog from typed route cards. It picks which cards appear, their order and their content. The page controls the look. The server controls what a click may do.
-
-```jsonc
-{
-  "id": "r1",
-  "type": "close",                 // see the table
-  "title": "Close: fixed in 2.3.1",   // at most 60 characters, same format as `hint`
-  "why": "One sentence on when to pick this route.",   // optional
-  "as": "me",                      // me | bot | agent. Must be allowed for the type
-  "params": {},
-  "text": "",                      // draft, editable on the board
-  "recommended": true,             // exactly one route per item
-  "callout": ""                    // optional warning shown on the card
-}
-```
-
-Rules:
-
-- An item has 0 to 4 routes. With routes, exactly one is `recommended`. Its `title` equals the item's `hint`.
-- An item without routes is not shown on the board. Nothing to do means not on the list. Two cases: it needs analysis first (`reviewDepth` is not `full`, or a review thread is `unjudged`), and the routine analyzes it on its own without a click, within `maxFullReviewsPerRun`. Or nothing can be done until someone else acts, and it returns when it changes on GitHub. Never write a placeholder route for these.
-- The dialog shows the recommended route expanded. Every other route is one line with its title and expands on click.
-- A card whose action is done collapses on its own, once, at the moment the state arrives: a bot route that ran, an agent route that was queued or taken, and a used `as: "me"` route. Its header row then shows a check and the confirmation on the right: "Done · view on GitHub" with the link, "Requested", "The agent took this on", or "Copied and opened, 21:42". The row is muted and has no dismiss "x". No other card opens in its place. The maintainer can expand it to see what was sent, read-only. A card they expand afterwards stays open, and on a fresh page load done cards start collapsed. A failed or refused action never collapses. A used `as: "me"` card with an unused label or answer button stays expanded until the maintainer closes it, and a done label or answer shows in the collapsed header as words, like "Label added".
-- A finding with `routeId` belongs to that route. The card shows the finding as its reason. Findings without `routeId` stay in the collapsed findings list.
-- Routes never contain "hide", "dismiss" or "snooze". The dialog footer has those.
-- "Analyze again" is a footer action next to Snooze, never a route. A click reveals a full-width note field of 3 to 4 rows and a send button.
-- Every finding, in the findings list and on a route card, has a quiet "Reply" link. It opens a small box under the finding, see "Answers to findings". While answers are written, the footer button reads "Send 2 answers and analyze again". It opens the note panel, so the maintainer can add instructions, and the panel's button "Send 2 answers to the agent" sends them.
-- A card can have more than one button. Each button shows who acts. A card with buttons for different actors shows no actor on its header.
-- A route without inputs (no text, no choices) is a compact row. The row carries the button. It does not expand.
-- Canned texts come from `<profile>/templates/<name>.md`. The agent copies the template into the route's `text` and adapts it. The text stays editable on the card.
-
-| type | allowed `as` | params | what the click does |
-| --- | --- | --- | --- |
-| `reply` | `me` (default), `bot` | `alsoLabel`: `{ add, remove }`, optional. `threadId`, optional, with `as: "me"` | `me`: copy `text`, open the thread, at the review thread `threadId` names when it is the `id` of an entry in `threads`. `bot`: post `text`. With `alsoLabel` see below |
-| `request_logs` | `bot`, `me` | `alsoLabel`, as for `reply` | post `text`, a request for logs or details (template `request-logs`). `me` is accepted in every account mode and is always prefill |
-| `close` | `me` | `reason`: `completed`, `not_planned`, `duplicate`. `duplicateOf`: number, with `duplicate`. `alsoAnswer`: `{ commentId, url, gist }`, discussions only | copy `text` when present, open the thread. The maintainer closes there with that reason. For a PR there is no reason. With `alsoAnswer` see below |
-| `reopen` | `bot` (default), `me` | | `bot`: reopen, and post `text` first when present. `me`: copy `text`, open the thread |
-| `merge` | `me` | | copy `text` when present, open the PR page |
-| `review` | `bot`, `me` (in every account mode, always prefill of the body, no inline comments) | `event`: `approve`, `request_changes`, `comment`. `comments`: `[{ id, path, line, startLine, text, diffHunk, original, suggestion }]`. `diffHunk` holds the at most 12 diff lines the comment refers to, starting with its `@@` header, shown on the card and never sent to GitHub. A comment that proposes a change carries `suggestion`, the replacement text without a fence, and `original`, the exact text of lines `startLine`..`line` (or `line` alone) of the file at `reviewedSha`, joined with newlines. The server composes the GitHub body from `text` and `suggestion`. `line` is on the right side of a diff hunk at `reviewedSha`. `startLine` is optional, for a range | submit one PR review with `text` as the body and the checked `comments` inline |
-| `address_review` | `agent` | | offered only where `drive` is: on PRs by a maintainer, a bot or Copilot, and on contributor PRs with `takenOver: true`. These are the PRs we control. Pushing our commits to any other contributor PR is always a take-over. Also offered only when every open thread has a verdict, and when the bot cannot push to the branch only if no thread needs a fix. The agent fixes or dismisses each open review thread per the maintainer's decisions, replies in each thread, resolves it and pushes to the PR branch |
-| `follow_up` | `agent`, `bot`, `me` | `title` for an issue | `agent`: queued as `start_fix` with the route's `text` as instructions and `params.finding`. `bot`: file an issue with `title` and `text`, then link it in the thread. `me`: open GitHub's new-issue form with `title` and `text` filled in |
-| `take_over` | `agent`, or `bot` for an API edit | `mode`: `push` (default), `replace`. For an API edit `via: "api"`, `edits` and `message`, see "API edit" | `push`: the agent finishes the PR in the contributor's PR with our commits, pushed as the bot. `replace`: it opens a replacement PR. `replace` is the exception and needs a `callout` that says why pushing is not possible. Only for contributor PRs that are not taken over (`takenOver` is not true). On every PR where `drive` is allowed, `take_over` is invalid: the validator rejects it and the server refuses the click, and changes there go through `revise`. On a contributor PR that is not taken over, open review threads are handled by a `take_over` with mode `push`, with the same per-thread decisions as `address_review`. After a take-over the item carries `takenOver: true`, and from then on `address_review`, `drive` and `revise` are allowed and `take_over` is not. A contributions instance has its own take-over, only `as: "agent"` in the push mode, on someone else's PR in a repo the maintainer owns, see "Take-over in your own repos" |
-| `revise` | `agent`, or `bot` for an API edit | none. For an API edit `via: "api"`, `edits` and `message`, see "API edit" | the card and its button are called "Change". The agent changes a PR we already control by the instructions in `text` and pushes to the PR branch, as the bot or, with `allowOwnTokenPushes`, under the maintainer's login. `text` is required: it holds the agent's proposal, and the maintainer can edit it on the card. No params and no `mode`. It never opens a replacement PR and never sets `takenOver`. Offered exactly where `drive` is: on PRs by a maintainer, a bot or Copilot, and on contributor PRs with `takenOver: true`. It carries no thread decisions: open review threads stay with `address_review` and `drive`. Like a take-over it never merges, approves, closes or marks the PR ready. It may set the PR title, and on a PR by the bot also the description |
-| `drive` | `agent` | `maxRounds`: 1 to 3, default 3 | the agent drives the PR on its own: address the open review comments by its own verdicts, push, ask the review bots, wait for all of them, repeat. It stops when no valid comment is left, after `maxRounds`, or when it is stuck. Offered only on PRs by a maintainer, a bot or Copilot, and on contributor PRs with `takenOver: true` |
-| `format` | `agent` | | no text, no params, no input. Applies the project's autofix to the PR branch and pushes the result, as the bot or, with `allowOwnTokenPushes`, under the maintainer's login. Offered on any open PR whose `autofix` has `changes: true`, also on a contributor PR that is not taken over: running the project's own formatter is not a take-over, so neither `takenOver` nor the push rule of `address_review` and `drive` applies, and it never sets `takenOver`. Without a bot and without `allowOwnTokenPushes` it is unavailable. Without `autofixCommands` in the profile it does not exist |
-| `move` | per button | `to`: a name from `relatedRepos`, `discussion`, or `issue` | Repo name, on an issue: two buttons, both bot. "Transfer" moves the issue. "Close, ask to reopen there" posts `text` (template `reopen-elsewhere`) and closes as not planned, for issues that lack the info the other repo needs. `discussion`, on an issue: `me`, opens the issue, the maintainer converts it there. GitHub has no API for it and it needs no reply. `issue`, on a discussion: `me`, copies `botCommands.escalate` and opens the discussion. With `escalateAs: "me"` a primary button posts the command under the maintainer's login, see "Escalate". Without that command the button copies nothing and opens the discussion, where GitHub's sidebar has "Create issue from discussion". Optional `issueKind`: `bug` or `enhancement` |
-| `open` | `me` | `threadId`, optional | no text. Opens the thread on GitHub, at the review thread `threadId` names when it is the `id` of an entry in `threads`. For items the agent could not analyze, see `blocked` |
-| `chore` | `bot` | `action`: `label`, `assign`, `ready`, `answer_discussion`, `react`, `update_branch`, `rerun_ci`, plus that action's params | run the action |
+The route shape, the route types and the rules for writing routes are in [spec/routes.md](spec/routes.md#routes). This section is what the server does with a click.
 
 The click sends `{ itemId, routeId, text, draftHash, force, input }` to `/api/action`. The server reads type, actor and params from the item file. `input` carries what the maintainer chose on the card:
 
@@ -382,10 +295,6 @@ The click sends `{ itemId, routeId, text, draftHash, force, input }` to `/api/ac
 - `move` to `issue`, the escalate button: `{ mode: "escalate" }` and nothing else, with an empty `text`.
 - `reply` and `request_logs` with `alsoLabel`, run as the bot: `{ alsoLabel: true | false }`, default true. True sets the labels right after the post succeeded, in the same click.
 - The label button of a `reply` or `request_logs` route with `alsoLabel`: `{ part: "label" }` and nothing else, sent without `text` and `draftHash`.
-
-`alsoLabel` holds the labels a reply or log request also sets, like `{ "add": ["needs-info"] }`. Every label is one of the profile's `autoLabels`, at least one is named, and none is in both lists. When the maintainer posts the text themself, the card shows a second button next to the copy button. That button runs the `label` action with exactly the route's `alsoLabel`, as the bot, or under the maintainer's own login in `own` mode. It is refused without a bot and without `allowOwnTokenPushes`, while paused, when the settings are invalid, and when the thread is closed or merged. Newer comments do not block it. It has its own done state: the served route carries `labelDone: { status, result }` next to `done`, and a repeat answers 409. Its key is the labels and the item's `reviewedAt`. Its action doc has `part: "label"`, `labelHash`, `action: "label"` and the labels as `params`, and no `draftHash`. The button logs no decision. A bot route that also set labels records them in its action doc as `label: { params, status, result }`. A label failure after a successful post keeps the click done and answers `{ ok: true, result, warning: "Posted. The label could not be set: …" }`.
-
-`alsoAnswer` names the comment a discussion close also marks as the answer: `commentId` is its node id, `url` its URL in the discussion, `gist` at most 200 characters of what it says. The card shows a second button next to the copy button, sent as `{ input: { part: "answer" } }` without `text` and `draftHash`. It runs `answer_discussion` with exactly the route's `commentId`, as the bot or under the maintainer's own login in `own` mode, and has the same rules as the label button, except that a closed discussion does not block it. The served route carries `answerDone: { status, result }`, its action doc has `part: "answer"` and `answerHash`.
 
 ### Escalate
 
@@ -610,13 +519,7 @@ The query adds `oid` to the last 20 commits and `statusEvents`, the last 20 time
 
 ## Day plan
 
-The board shows three groups, filled from category, effort and due date:
-
-- "Quick & Easy": every item with `effortMinutes` of 2 or less, whatever its category, and every `act` item due within 2 days or overdue.
-- "Afterwards": the other `act`, `unblock` and `land` items, and `decide` items someone outside waits on (`waitingOn: "us"`). Without `waitingOn`, a `waitingDays` counts as waiting.
-- "When you have time": the other `decide` items, the other `fyi` items of a contributions instance, and snoozed items.
-
-Within a group the page ranks: work the maintainer asked for that finished comes first (an agent job of the maintainer's like a take-over, a change, an address-review, a drive, a format or a fix, done, or an item whose `pushed.sha` equals its `reviewedSha`). Then items with a due date, the earliest first. Then items by outside contributors and reporters before the maintainer's own and bot work. Within those the lowest `effortMinutes` comes first, then `priority`, then the newest `updatedAt`. Snoozed items come last. The items of one series sit next to each other in their group, in series order, at the place of the series' first unfinished item. An item that is handled or gone no longer counts, so the next item gives the series its place.
+The groups and the order within them are in [spec/items.md](spec/items.md#day-plan). This section is how the page shows them.
 
 A chip on each row names the category: Act, Unblock, Land or Decide, FYI on a contributions instance, or Snoozed. Each category has a soft tint for the chip background and a strong ink for the chip text and border, the legend dots and the bar segments, in light and dark mode. The chip text has a contrast of at least 4.5:1 against its tint, and a dot at least 3:1 against the page. After the title the row shows quiet chips: the due date (`due Nov 24`, `due today`, `overdue 2 d`, in the Act color within 2 days and in the error color when overdue, with `dueSource` in the tooltip), `hardware` for `needsHardware`, and the place in a series (`series 2/3`, with the first item's title in the tooltip).
 
@@ -634,128 +537,13 @@ The card of an API edit shows each edit as a diff under its path, rendered like 
 
 ## Validation
 
-`gary put` and `gary validate` check an item against these rules. A broken rule refuses the write and lists every problem.
-
-- The required fields are present and every enum holds one of its values: `kind`, `number`, `title`, `url`, `author`, `authorType`, `category`, `priority`, `effortMinutes`, `reviewDepth`, `state`, and where present `ci`, `mergeable`, `reviewDecision`, `classifiedBy`, `waitingOn`, thread verdicts and finding severities. An old `section` is mapped first, see "Categories", and an unknown one is refused. `needsHardware` is true or false. `dueAt` and `dueSource` come together, an ISO date and a string of at most 200 characters. `series` is `{ id, title, position, size }` with `size` at least 2 and `position` from 1 to `size`. `repo` is present and one of the instance's repos. The id matches the opaque id pattern. An item without routes needs no `priority`, because the routine ranks only items with routes.
-- 0 to 4 routes with the ids `r1` to `r4`, each id once. With routes, exactly one is `recommended`, and `hint` equals its title and has at most 60 characters. An item without routes needs no hint.
-- No routes while a thread is `unjudged`.
-- Every route's `as` is allowed for its type and is not `unavailable` in the current account mode.
-- A `review` route with a preset `event: "comment"` is a warning, except on a PR by a bot: a review with something for the contributor is a change request.
-- `address_review` only when every thread has an id and a verdict, and only where `drive` would be accepted. `drive`, `take_over` and `revise` only where the server would accept them: `take_over` only on a contributor PR that is not taken over, `revise` only where `drive` is allowed, with a non-empty `text` and no params.
-- On a PR whose snapshot entry lists `sensitiveFiles` and no `sensitiveOurs`: no `address_review`, `drive` or `format`, and `take_over` and `revise` only as an API edit. On a PR whose entry lists no sensitive files, no API edit. The same holds when the entry lists them with `sensitiveOurs`: no API edit, with the checkout routes under their usual rules. Without an entry neither is checked. An API edit passes the limits in "API edit" that need no GitHub read, has `as: "bot"`, and needs a 40-character `reviewedSha`. A `revise` as an API edit may have an empty `text`.
-- `pushed` is `{ action, sha, at }` on a PR. While `pushed.sha` equals `reviewedSha`, the agent's push made the current head, and the item needs at least one route that decides the PR: `merge`, `review`, `revise`, `address_review` or `close`. A `reply` that reports the push is not one. This holds while CI still runs on the new head: the route then carries a callout that says so.
-- An item with `blocked` has exactly one route, of type `open`. An `open` route has no text and no params, and is allowed without `blocked` too.
-- No route whose type is in the item's `dismissedRoutes`. The message names the dismissed route and its reason. `move` targets are in `relatedRepos`. A `move` to `issue` needs a discussion that the refresh did not find closed, the profile's `botCommands.escalate`, and an `issueKind` of `bug` or `enhancement` when it has one. `discussionCategory` is a non-empty string and only on a discussion. Chores name a chore action.
-- No text the bot would post contains a bot command: a `botCommands` string or a trigger comment of `reviewBots`.
-- Every `findings[].routeId` names a route of the item.
-- `findings[].id`, when present, is 1 to 40 letters, digits, `-` or `_`, and no two findings of an item share one.
-- `findings[].certain` is true or false. A finding with `certain: true` needs `evidence`, the concrete case that shows the problem, in at most 400 characters. A `question` or an `idea` is never certain.
-- `effortMinutes` is required and one of 1, 2, 5, 10, 15, 30, 60 and 120. The message names the allowed values.
-- `params.alsoAnswer` only on `close` routes of items with `kind: "discussion"`, with a node id, a `url` that starts with the item's `url` and `#`, and a `gist` of at most 200 characters.
-- `handled` is `{ at, routeId, routeType, verified }` with a `verified` from its list. `fixFor` only on PRs, as `{ itemId, ref }`.
-- No `follow_up` with `as: "agent"` while the item's fix state is `working`, `draft` or `open`. `gary put` and `gary validate` compute it like the server.
-- `lastEventUrl`, when present, starts with the item's own `url` followed by `#`.
-- On a PR whose snapshot entry is a draft without `garyFix`: only `reply` routes, no `reviewDepth: "full"` and no `wants`.
-- `params.alsoLabel` only on `reply` and `request_logs`, as `{ add?, remove? }` with at least one label, every label in `autoLabels`, and no label in both lists.
-- `autofix`, only on PRs, is `{ changes, files, lines, tools }` with `changes` true exactly when `files` is above 0. A `format` route needs `autofix.changes: true` and a `reviewedSha`, and has no text and no params. Both `autofix` and the `format` route need a non-empty `autofixCommands` in the profile, and the server refuses a `format` click without it.
-- `wants` is `{ labels?: { add?, remove? }, assignees? }`. Every label in it is one of the profile's `autoLabels`, no label is both added and removed, and `wantsReason` is required with `wants` and refused without it.
-- A review comment with `suggestion` has `original` with exactly `line - startLine + 1` lines (1 without `startLine`), no ```` ```suggestion ```` fence in `text`, and a `diffHunk`, when present, that starts with `@@`.
-
-A `review` that approves or a `merge` route while a thread is judged `valid` is a warning on stderr, not a refusal. So is a review comment without `suggestion` whose `text` holds a suggestion fence, the old form.
+This section is in [spec/items.md](spec/items.md#validation).
 
 ## Database
 
-One JSON file per doc under each instance's `<state>/board/`. Item ids are opaque, matching `^[a-z0-9][a-z0-9._-]{0,99}$`, and no code derives a repo, kind or number from one. Maintainer instances keep ids like `pr-12`. Outside one instance an item is addressed as `{ instance, id }`. The routine writes items and `meta.json` with `gary put`: a full item replaces the stored one, a partial update uses `--merge`. The server writes them on clicks and pushes every file change to the open page.
+The doc shapes and the rules for writing them are in [spec/items.md](spec/items.md#database). This section is what the server and the code do with the items.
 
-Every writer replaces a file atomically: it writes a temporary file in the same directory, then renames it over the target. Readers never see a half-written file. There are no versions. A writer that updates an item re-reads the file right before writing and keeps fields the other side owns.
-
-### `items/<id>.json`
-
-`id` is `pr-<n>`, `issue-<n>` or `disc-<n>`.
-
-```jsonc
-{
-  "repo": "acme/widgets",          // required, one of the instance's repos
-  "kind": "pr",                    // pr | issue | discussion
-  "number": 512,
-  "title": "…",
-  "url": "https://github.com/…",
-  "author": "someone",
-  "authorType": "contributor",     // maintainer | bot | copilot | contributor
-  "labels": ["bug"],
-  "isDraft": false,
-  "ci": "passing",                 // passing | failing | pending | none   (PRs), see "CI state" under Snapshot
-  "ciOptionalFailing": ["Verify"], // PRs, from the snapshot: the failing optional checks, see "CI state" under Snapshot. Absent without any
-  "category": "land",              // act | unblock | land | decide, see Categories. A contributions instance adds fyi
-  "newsAt": "ISO",                 // contributions, fyi only: the newest relevant event its state reports
-  "gotIt": { "at": "ISO" },        // contributions, the maintainer's: their last "Got it" on the board
-  "needsHardware": false,          // optional: only real hardware can settle it
-  "dueAt": "2026-11-24",           // optional, from the snapshot: the due date GitHub has for the item
-  "dueSource": "milestone 2026.12",   // with dueAt: where GitHub has it
-  "series": { "id": "pr-511", "title": "…", "position": 2, "size": 3 },   // optional, from the snapshot, see Series
-  "waitingOn": "us",               // optional, from facts.waitingOn: us | them | nobody
-  "priority": 2,                   // the agent's rank, used after the page's own keys, see Day plan
-  "effortMinutes": 5,              // estimated maintainer time to read up and decide: 1, 2, 5, 10, 15, 30, 60 or 120
-  "waitingDays": 12,               // optional: days an outside question or request has gone unanswered
-  "updatedAt": "ISO",              // GitHub updatedAt
-  "reviewedAt": "ISO",             // when the agent last looked
-  "reviewedSha": "abc123",         // PR head at review time
-  "reviewDepth": "full",           // quick | full | pending
-  "state": "One sentence, at most 25 words: what the maintainer has to decide or do.",
-  "story": "…",                    // 3 to 5 sentences: what happened so far, for someone who has not read the thread
-  "hint": "Reply: PR welcome",     // suggested action, at most 60 characters, shown in the list
-  "mergeable": "mergeable",        // PRs, from the snapshot: mergeable | conflicting | unknown
-  "openThreads": 2,                // PRs: unresolved review threads, from the snapshot
-  "autofix": { "changes": true, "files": 2, "lines": 14, "tools": ["eslint", "prettier"] },   // PRs, optional: what the project's autofix would change at reviewedSha. Formatting and lint are not findings
-  "reviews": [                     // PRs: one per reviewer, copied from the snapshot's reviewSummary, plus one "pending" entry per requested reviewer
-    { "author": "octocat", "isBot": false, "state": "approved", "submittedAt": "ISO", "url": "…", "openThreadCount": 0 }
-  ],
-  "threads": [                     // PRs: unresolved review threads with the agent's judgement
-    { "id": "PRRT_…", "author": "copilot-pull-request-reviewer", "isBot": true, "path": "…", "line": 120, "url": "…",
-      "summary": "One line: what the comment asks for.", "verdict": "valid", "note": "One sentence of reasoning." }
-  ],                               // verdict: valid | optional | wrong | unjudged
-  "reviewDecision": "pending",     // PRs, from the snapshot: approved | changes_requested | pending
-  "isAnswered": false,             // discussions, from the snapshot
-  "discussionCategory": "Feature Requests",   // discussions, from the snapshot: the category's name on GitHub. Items written before categories carry it in `category`
-  "solved": false,                 // issues and discussions: the agent thinks it is resolved
-  "findings": [                    // optional, full reviews only
-    { "id": "f1", "severity": "blocker", "text": "…", "ref": "src/…:123", "routeId": "r2" },   // blocker | major | minor | idea | question. id and routeId are optional. id is 1 to 40 letters, digits, "-" or "_", unique in the item
-    { "severity": "major", "text": "…", "ref": "…", "certain": true, "evidence": "The value 200 passes the range check and the device rejects it." }   // certain and evidence are optional. Only such a finding may go out in an automatic review
-  ],
-  "walkthrough": {                 // optional, PRs with a full review: the PR for a reader who has not seen it. Today only review drafts write it, see "Review drafts"
-    "why": "…",                    // why the current code is not enough, at most 400 characters
-    "what": "…",                   // what the PR does, at most 400 characters
-    "how": [ { "text": "…", "path": "src/…", "line": 42 } ]   // 1 to 6 steps: how the changed pieces fit. path is a changed file, line a line of the diff's right side. The server serves each step with `url`, its link into the diff
-  },
-  "routes": [ … ],                // see Routes
-  "pushed": { "action": "take_over", "sha": "…", "at": "ISO" },   // PRs: our last push and the head it made, by an agent or by an API edit. action is take_over, revise, address_review, drive or format
-  "takenOver": false,              // PRs: true after a take_over ran, also as an API edit. Allows `drive`, `address_review` and `revise` on a contributor PR
-  "lastEventUrl": "https://github.com/…/issues/12#issuecomment-123",   // optional, copied from the snapshot's facts.lastEventUrl. The board opens the thread there, at its bottom
-  "classifiedBy": "fast",          // optional, the agent's: fast | standard | full, the tier that wrote this item
-  "analyzedBy": "fallback",        // optional: a safety filter stopped the `review` model's triage and the fallback model did it, see "Models". Only value "fallback"
-  "blocked": { "reason": "safety_filter", "at": "ISO" },   // optional: the agent could not analyze the item. reason: safety_filter | failed. A successful triage writes the item without it
-  "rounds": [                      // PRs: written when a drive ended
-    { "n": 1, "fixed": ["…"], "dismissed": [ { "summary": "…", "reason": "…" } ], "open": ["…"] }
-  ],
-  "links": [ { "label": "Draft fix", "url": "…" } ],
-  "hidden": false,                 // set by dismiss, cleared by the routine when updatedAt changes
-  "snoozedUntil": null,
-  "dismissedRoutes": [             // set by dismiss_route, never cleared by the routine
-    { "type": "close", "title": "Close: fixed in 2.3.1", "reason": "Not fixed for them yet", "at": "ISO" }
-  ],
-  "findingAnswers": [              // the maintainer's answers to findings, see "Answers to findings". Kept on replace
-    { "finding": "f1", "findingText": "…", "text": "Yes, 0x00 means off.", "at": "ISO" }
-  ],
-  "wants": { "labels": { "add": ["needs-info"], "remove": [] }, "assignees": ["octocat"] },   // optional, the agent's: labels and assignees it would set. Replaced with the doc
-  "wantsReason": "One sentence.",  // required with wants
-  "handled": { "at": "ISO", "routeId": "r1", "routeType": "reply", "verified": null },   // the maintainer's, see below
-  "live": { "state": "closed", "checkedAt": "ISO" },   // set by a refresh that found the thread closed or merged. The next snapshot drops the item
-  "visited": { "at": "ISO", "kind": "review", "state": "approved" },   // set by a refresh: the maintainer's newest review or comment on GitHub after they opened the item from the board, see below
-  "fixFor": { "itemId": "issue-23", "ref": "acme/widgets#23" }   // code-owned, PRs: the item this Gary fix PR is for, with `ref` naming that item, from <state>/fixes.json. The server serves it from the records. It follows a move to an issue
-}
-```
-
-`handled` says the maintainer acted on the item. The server sets it when the maintainer reports a prefill button (`/api/decision`), when a bot route or a second button ran, and when an agent route was queued. `verified` is `null` (not checked), `"closed"`, `"merged"`, `"commented"` (a comment by `me`, a maintainer or the bot newer than `at`), `"labeled"` (the route's labels are on the thread) or `"unchanged"`. A posted text sets `"commented"`, a label `"labeled"`, a queued agent job `null`. It is a maintainer field like `hidden`: a replace keeps it, `gary put --merge` with `{ "handled": null }` clears it.
+### Items on the server
 
 `POST /api/refresh` with `{ instance, itemId }` reads the item from GitHub, read-only, with the bot token or the own login without a bot, through the same fetch as `gary item`. It runs at most once per 20 seconds per item and 30 times a minute in total, and answers 429 with `retryAfter` in seconds beyond that. It sets `handled.verified`, `live` for a closed or merged thread, and the GitHub fields the page shows: `mergeable`, `ci`, `ciOptionalFailing` and `lastEventUrl`. It answers `{ ok, result: { state: "open" | "closed" | "merged", checkedAt, verified, visited, queued } }`. The shim offers it as `use("board").refresh({ instance, itemId })`.
 
@@ -1029,95 +817,9 @@ A PR with a record is served with `autoReview`, see above. While it waits for th
 
 All strings that originate on GitHub are untrusted. The page renders them with `textContent`, never `innerHTML`.
 
-### `actions/<id>.json`
-
-`id` is `<itemId>-<timestamp>`.
-
-```jsonc
-{
-  "itemId": "pr-512",
-  "routeId": "r1",                 // the clicked route
-  "route": "review",               // its type
-  "draftHash": "…",                // the draft the maintainer saw
-  "edited": false,                 // whether the maintainer changed the text
-  "action": "review",              // the GitHub action or agent request it ran or queued
-  "params": {},
-  "text": "",
-  "status": "queued",              // queued | done | failed
-  "via": "server",                 // server for GitHub actions, API edits and link_issue, queue for agent requests
-  "createdAt": "ISO",
-  "finishedAt": null,
-  "result": ""                     // URL of the created comment, or the error message
-}
-```
-
-The server writes an action file for every bot or agent click, and for the escalate button, whose doc has `action: "escalate"` and `as` with the maintainer's login. A GitHub action gets `status: "done"` or `"failed"` and `via: "server"`. A failed one stays failed: nothing retries it. Agent requests always get `status: "queued"` and `via: "queue"`. This gives the routine a log of what the maintainer decided. The one other done write is `link_issue`, which code logs without a click under `<itemId>-linked-<other item id>`, see "Fix PRs of an escalated discussion".
-
-The maintainer's fields in an item are `snoozedUntil`, `hidden` and `dismissedRoutes`. The routine keeps them when it rewrites an item, and `gary put` carries them over in replace mode. It clears `hidden` only when the item changed on GitHub since the last run, and it never clears `dismissedRoutes`.
-
-### `meta.json`
-
-```jsonc
-{ "lastRunAt": "ISO", "lastRunSummary": "…", "pendingReviews": 12, "staleIssues": 240, "staleDiscussions": 500,
-  "rulesHash": "…",                // optional: hash of the rules the last run read
-  "rulesPending": ["pr-12"] }      // optional: item ids still to triage again under the current rules
-```
-
-`gary put meta` refuses a `rulesHash` that is not a non-empty string of at most 200 characters, and a `rulesPending` that is not a list of item ids.
-
 ## Actions
 
-One implementation in `scripts/lib/actions.mjs`, used by the board server, `gary action` and the MCP server. Input: `{ instance, repo, action, kind, number, params, text }`. The server maps a clicked route to one or more of these. `instance` scopes the settings, the bot token and the profile. `repo` is the item's `repo`, by default the instance's one repo, and an action on a repo outside the instance's allowed list is refused. The freshness guard reads the thread of the item's repo the same way. `gary action` with an `itemId` takes kind, number and repo from the stored item doc.
-
-GitHub actions, executed with `gh` under the account of the current mode (see Accounts):
-
-| action | params | effect |
-| --- | --- | --- |
-| `comment` | | post `text` on the PR, issue or discussion |
-| `merge` | `method` (`squash`, `merge` or `rebase`, default the profile's `mergeMethod`), `sha` | merge the PR. With `sha` the merge fails when the head moved since the review. The board never offers it |
-| `ready` | | mark a draft PR ready for review |
-| `close` | `reason` (`completed`, `not_planned`, `duplicate`), `duplicateOf` | optional `text` as comment first, then close. The board offers it only inside a `move` route |
-| `review` | `event`, `comments: [{ path, line, startLine, text }]`, `sha` | one PR review with body `text` and inline comments |
-| `create_issue` | `title` | open an issue with body `text`, returns its URL |
-| `transfer` | `repo` | transfer the issue to a repository in the profile's `relatedRepos` |
-| `update_branch` | `sha` | merge the base branch into the PR branch |
-| `rerun_ci` | | restart the failed checks of the PR head |
-| `reopen` | | optional `text` as comment first, then reopen |
-| `request_review` | `reviewer` (`copilot`, the login of a review bot with `trigger: "request"`, or `maintainer`), `as` (`me`, default, or `bot`, only for a review bot) | `copilot`: request a Copilot review on the PR. It runs under the maintainer's own login, after the check that the login is `me`, or with `as: "bot"` under the bot's token. It needs `copilot` in `reviewBots`. A login: request that bot's review through REST `requested_reviewers`, under the same accounts. The profile must list the login with `trigger: "request"`. A bot with a trigger comment is refused: no action posts its comment, see "Review bots". `maintainer`: the account of the current mode requests the maintainer's review, see "The maintainer's review request". Neither is offered on the board: no route type maps to it, and a chore cannot run it |
-| `label` | `add: []`, `remove: []` | change labels |
-| `assign` | `assignees: []` | assign |
-| `react` | `content` (`THUMBS_UP`, `HEART`, `HOORAY`, `ROCKET`, `EYES`), `commentId` (optional) | add a reaction to the comment, or to the thread itself without `commentId` |
-| `answer_discussion` | `commentId` | mark a discussion comment as the answer |
-
-Board-only actions, no GitHub call. The page applies them to the item file through the server:
-
-| action | effect |
-| --- | --- |
-| `dismiss` | `hidden: true` until the item changes on GitHub. The board calls it "Hide until it changes" |
-| `snooze` | `params.days`, sets `snoozedUntil` |
-| `dismiss_route` | removes one route, see Routes. The server applies it through `/api/action` |
-| `accept_proposal`, `dismiss_proposal` | decide a proposal, see Learning. The server applies them through `/api/action` |
-| `request_reconcile` | ask for a reconcile pass, see "Reconcile". The server applies it through `/api/action` |
-| `end_focus` | end the focus on the item without a summary, see "Focus". The server applies it through `/api/action` |
-| `got_it` | a contributions instance's fyi item: sets `gotIt: { at }` and logs a done action doc, see "Contributions". The server applies it through `/api/action` |
-
-Agent requests. The server writes them as queued action docs when their route is clicked. The page writes only the `reanalyze` doc of "Analyze again" without answers. With answers the server writes it, see "Answers to findings". The master session watches the queue between runs (`gary watch-queue` under the Monitor tool) and starts them within seconds. If the master is not running, the next hourly run picks them up:
-
-| action | effect |
-| --- | --- |
-| `full_review` | run the full review for this item, outside the budget. With `params: { repo, number, by: "auto_review", reRequestedAt }` the PR's author re-requested the automatic review, and the worker ends with the post step of "Automatic first review". After the review rounds of a fix PR it carries `params: { repo, number, by: "fix", fixFor, outcome, ready, rounds, lastPushedSha }` and the reason the rounds ended as `text`, plus `trigger` after a round for feedback, see "Watched PRs". The PR may have no board item yet then, so the worker reads repo and number from the params. With `params: { repo, number, by: "api_edit", pushed: { action, sha } }` the server committed an API edit, and the review looks at the new head and ends in a route that decides the PR. `params.reviewBotRound` says that a review bot round on that head follows, and the item's `state` says so |
-| `reanalyze` | `text` holds an optional maintainer instruction for the agent. `params.answers`, when present, holds the maintainer's answers to findings: `[{ finding, findingText, text }]`. Each answer is the maintainer's decision on that finding. `params: { by: "focus", focus: { endedBy, session } }` follows the end of a focus, and `text` carries the session's closing summary, see "Focus" |
-| `start_fix` | attempt a fix with repro test and draft PR. Optional `text` holds instructions, `params.finding` the finding it came from. `params.askReporter` is true when the maintainer switched on "Ask the reporter to test": only then the PR body ends with one request to the reporter. A fix nobody clicked asks nobody |
-| `address_review` | `params.decisions` as sent by the card. The agent fixes or dismisses each thread and pushes to the PR branch as the bot |
-| `take_over` | `params.mode` `push` or `replace`, optional `params.decisions` as for `address_review`, optional `text` with instructions |
-| `revise` | no params. `text` holds the instructions. The agent makes that change and pushes to the PR branch as the bot. It leaves the open review threads alone, never opens a replacement PR and never sets `takenOver` |
-| `format` | `params.reviewedSha`, the head the autofix check ran on. `params.by: "auto_review"` marks the job the PR's author accepted, which `gary auto-review` queues and no click starts. The worker refuses when the PR head moved since, runs the profile's autofix and pushes only its changes. It never sets `takenOver` |
-| `focus` | no params. The maintainer wants to handle the item 1 on 1 in an agent session. The master handles it itself and starts no worker, see "Focus". The server writes it through `/api/action` |
-| `drive` | `params.maxRounds`. `params.by: "fix"` with `params.fixFor` marks the review rounds of a fix PR, which `gary fix-review start` writes and no click starts. `params.trigger` (`maintainer` or `others`) with `params.at` marks a round for feedback on a watched PR, which `gary pr-watch round` writes, with `params.by: "watch"` on a PR that is no fix PR. `params.after` (`revise`, `take_over`, `address_review` or `api_edit`) marks the review bot rounds that follow such a push, which `gary pr-watch review --after` or the server writes, see "Review bot rounds after a push". When it ends the agent writes `rounds: [{ n, fixed: ["…"], dismissed: [{ summary, reason }], open: ["…"] }]` into the item and the fitting routes: merge when nothing is open, otherwise a review or address_review card. The dialog shows the rounds as a short summary |
-
-A worker that pushed writes `result`, the URL of its last commit, and `resultParts: { commits: [url], threads: [{ url, resolved }] }` into the action doc. The page shows a finished agent job by name, "Take-over done", "Change done", "Review addressed", "Drive done" or "Formatted", and its result as short text with links, like "Pushed 1 commit · replied in 1 thread, resolved". A doc without `resultParts` shows its `result` string, with GraphQL node ids removed. No text for the maintainer carries a node id.
-
-Every action returns `{ ok, result }` and never throws past the entry point. `--dry-run` applies the account rules and the read-only lookups and returns the writes it would send instead.
+This section is in [spec/routes.md](spec/routes.md#actions).
 
 ## Local review
 
