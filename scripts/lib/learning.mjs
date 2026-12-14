@@ -5,7 +5,7 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 import { ID_PATTERN, PROPOSAL_ID, writeAtomic } from "./board-store.mjs";
 import { normalizeCategory } from "./categories.mjs";
-import { CONFIG_DEFAULTS, ROOT, checkConfig, instanceDir, instanceName, loadInstance, personalFile } from "./config.mjs";
+import { CONFIG_DEFAULTS, CONTRIBUTIONS_DEFAULTS, ROOT, checkConfig, instanceDir, instanceName, isContributions, loadInstance, personalFile } from "./config.mjs";
 
 const run = promisify(execFile);
 const MAX_LOG_TEXT = 8000;
@@ -281,14 +281,20 @@ export function validateProposal(id, p) {
 
 /**
  * Sets the one setting of a setting proposal in the instance's config.json. Throws when the proposal is invalid,
- * when the config cannot be read or when it would be invalid afterwards. Other keys, their order and the
- * indentation stay as they are. Returns `{ file, key, value, from, changed }`. `changed` is false when the
- * config already had the value, and then nothing is written.
+ * when the config cannot be read or when it would be invalid afterwards. Returns what setConfigValue returns.
  */
 export async function applySetting(p, instance = instanceName()) {
 	const problems = validateProposal(p?.id, p);
 	if (!isSettingProposal(p) || problems.length) throw new Error(`This proposal is invalid and was not applied: ${(problems.length ? problems : ["it changes no setting"]).join(", ")}.`);
-	const { key, value } = p.setting;
+	return setConfigValue(p.setting.key, p.setting.value, instance);
+}
+
+/**
+ * Sets one key in the instance's config.json. Throws when the config cannot be read or when it would be invalid
+ * afterwards. Other keys, their order and the indentation stay as they are. Returns `{ file, key, value, from, changed }`.
+ * `changed` is false when the config already had the value, and then nothing is written.
+ */
+export async function setConfigValue(key, value, instance = instanceName()) {
 	// A config.json that links into a dotfiles repository must stay a link
 	const file = await realpath(join(instanceDir(instance), "config.json"));
 	const text = await readFile(file, "utf8");
@@ -299,7 +305,7 @@ export async function applySetting(p, instance = instanceName()) {
 		throw new Error(`${file} is not valid JSON, so nothing was changed: ${e.message}`);
 	}
 	if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(`${file} must hold a JSON object, so nothing was changed.`);
-	const from = data[key] ?? CONFIG_DEFAULTS[key];
+	const from = data[key] ?? (isContributions(data) ? CONTRIBUTIONS_DEFAULTS : CONFIG_DEFAULTS)[key];
 	if (from === value) return { file, key, value, from, changed: false };
 	const next = { ...data, [key]: value };
 	const { errors } = checkConfig(next);
