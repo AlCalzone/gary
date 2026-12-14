@@ -1,18 +1,44 @@
 // gary validate [<id> ...]: checks board items against the rules, read-only.
 // Without ids it checks every item. --json prints the problems per item as JSON.
+// gary validate <id> --file <item file> [--entry <entry file>]: checks a draft the way `gary put items <id> <item file>` would, and writes nothing.
+// Exit 1 when an item fails.
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { boardDir, readJson } from "./lib/board-store.mjs";
+import { boardDir, ID_PATTERN, readJson } from "./lib/board-store.mjs";
 import { instanceName, loadInstance, loadProfile } from "./lib/config.mjs";
 import { sensitiveOurs, touchesSensitive } from "./lib/facts.mjs";
 import { accountMode } from "./lib/gh.mjs";
 import { fixStateOf, loadFixSources } from "./lib/fixes.mjs";
+import { markExitNormal } from "./lib/health.mjs";
 import { validateItem } from "./lib/validate-item.mjs";
+
+const USAGE = "Usage: gary validate [<id> ...] [--json] | gary validate <id> --file <item file> [--entry <entry file>] [--json]";
+
+/** Takes `name <value>` out of the arguments. */
+function option(argv, name) {
+	const i = argv.indexOf(name);
+	if (i < 0) return { value: null, rest: argv };
+	if (!argv[i + 1] || argv[i + 1].startsWith("--")) throw new Error(USAGE);
+	return { value: argv[i + 1], rest: argv.filter((_, j) => j !== i && j !== i + 1) };
+}
 
 export async function main(argv) {
 	const json = argv.includes("--json");
+	const file = option(argv, "--file");
+	const entry = option(file.rest, "--entry");
 	const dir = join(boardDir(), "items");
-	let ids = argv.filter((a) => !a.startsWith("--"));
+	let ids = entry.rest.filter((a) => !a.startsWith("--"));
+	// Refuse a file path passed as an id
+	if (entry.rest.some((a) => a.startsWith("--") && a !== "--json") || ids.some((id) => !ID_PATTERN.test(id) || id.endsWith(".json"))) throw new Error(USAGE);
+	if (file.value || entry.value) {
+		if (!file.value || ids.length !== 1) throw new Error(USAGE);
+		const { draftWrite, itemProblems } = await import("./board-put.mjs");
+		const write = draftWrite(ids[0], file.value, entry.value);
+		const r = await itemProblems(instanceName(), write);
+		// The routine ranks a new item after the draft is done, so a draft may come without priority
+		if (write.data.priority == null) r.errors = r.errors.filter((e) => e.code !== "priority");
+		return report([r], json);
+	}
 	if (!ids.length) ids = (await readdir(dir)).filter((n) => n.endsWith(".json") && !n.startsWith(".")).map((n) => n.slice(0, -5)).sort();
 
 	const options = { mode: accountMode(), profile: loadProfile(), repos: loadInstance(instanceName()).repos, kind: loadInstance(instanceName()).kind };
@@ -25,6 +51,10 @@ export async function main(argv) {
 		results.push({ id, errors, warnings });
 	}
 
+	report(results, json);
+}
+
+function report(results, json) {
 	const failed = results.filter((r) => r.errors.length);
 	if (json) {
 		console.log(JSON.stringify({ checked: results.length, failed: failed.length, items: results.filter((r) => r.errors.length || r.warnings.length) }, null, 2));
@@ -40,5 +70,7 @@ export async function main(argv) {
 			console.log(`  ${code.padEnd(20)} ${list.length}  ${[...new Set(list)].join(", ")}`);
 		}
 	}
+	// A failed check is the answer the caller asked for
+	if (failed.length) markExitNormal();
 	process.exitCode = failed.length ? 1 : 0;
 }

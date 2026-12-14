@@ -196,7 +196,7 @@ It also prints lines for things it polls:
 
 ### gary validate
 
-`gary validate` runs the same validation as `gary put` over every stored item, read-only, and prints the problems grouped by rule. `gary validate pr-412 issue-398` checks only those. `--json` prints the result as JSON. It exits with 1 when an item fails.
+`gary validate` runs the same validation as `gary put` over every stored item, read-only, and prints the problems grouped by rule. `gary validate pr-412 issue-398` checks only those. `--json` prints the result as JSON. It exits with 1 when an item fails. `gary validate pr-412 --file draft.json --entry entry.json` checks a draft that is not stored yet and writes nothing. `gary <command> --help` prints the arguments of any command.
 
 ### gary rules-hash
 

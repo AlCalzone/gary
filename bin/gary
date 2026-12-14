@@ -16,7 +16,7 @@ const COMMANDS = {
 	snapshot: ["../scripts/snapshot.mjs", "main", "Fetch open items and print the work list. --commit saves the staged snapshot"],
 	item: ["../scripts/snapshot.mjs", "itemMain", "Print the fresh snapshot entry of one item: item <id> | item <pr|issue|discussion> <number> [--repo <owner/name>]"],
 	put: ["../scripts/board-put.mjs", "main", "Write one board document: put items <id> <file> [--entry <entry file>] | items <id> --delete | meta <file> | proposals <id> <file> | learn <file>. --merge, --no-validate, --check for a proposal"],
-	validate: ["../scripts/validate.mjs", "main", "Check board items against the rules: validate [<id> ...]. Read-only"],
+	validate: ["../scripts/validate.mjs", "main", "Check board items against the rules: validate [<id> ...] | validate <id> --file <item file> [--entry <entry file>] for a draft that is not stored yet. --json. Read-only. Exit 1 when an item fails"],
 	action: ["../scripts/execute-action.mjs", "main", "Run one GitHub action from a JSON file or stdin. --dry-run, --check-fresh, --autonomous"],
 	decisions: ["../scripts/learn-cli.mjs", "decisionsMain", "Print the decision log. --since <ISO> (exclusive), --json"],
 	proposals: ["../scripts/learn-cli.mjs", "proposalsMain", "List the proposals with their status. --json"],
@@ -55,6 +55,8 @@ const COMMANDS = {
 	setup: ["../scripts/setup.mjs", "main", "Create an instance with its config.json. --help for the flags"],
 	doctor: ["../scripts/doctor.mjs", "main", "Check the installation, read-only. --json, --all"],
 };
+// These print their own help for --help
+const OWN_HELP = new Set(["setup"]);
 // These change state, so they name the instance first on stderr. pause, resume and setup name it themselves
 const ANNOUNCED = new Set(["snapshot", "put", "action", "link-escalated"]);
 // These need a profile, a bot or a checkout, which a contributions instance has none of.
@@ -116,7 +118,7 @@ const [command, ...args] = rest;
 // The record holds the command, its subcommand, the exit code and a reason word, never other arguments.
 // Exit 3 counts only with a reason the code named, because most refusals are normal answers like a claim held by another run
 process.on("exit", (code) => {
-	if (!Object.hasOwn(COMMANDS, command) || !health.RECORDED_EXITS.includes(code) || health.recordedSpecific()) return;
+	if (!Object.hasOwn(COMMANDS, command) || !health.RECORDED_EXITS.includes(code) || health.recordedSpecific() || health.exitIsNormal()) return;
 	const reason = health.currentExitReason() ?? { 1: "error", 2: "usage" }[code];
 	if (!reason) return;
 	let instance;
@@ -140,6 +142,8 @@ try {
 			console.log(JSON.stringify(out, null, 2));
 			if (out.error) process.exitCode = 2;
 		}
+	} else if (Object.hasOwn(COMMANDS, command) && !OWN_HELP.has(command) && args.some((a) => a === "--help" || a === "-h")) {
+		console.log(`gary ${command}: ${COMMANDS[command][2]}`);
 	} else if (Object.hasOwn(COMMANDS, command)) {
 		if (refusedByKind(command, args)) process.exit();
 		if (ANNOUNCED.has(command)) console.error(`Instance ${instanceName()}.`);
@@ -153,5 +157,6 @@ try {
 } catch (e) {
 	console.error(`gary ${command}: ${e.message}`);
 	if (e instanceof SettingsError) health.setExitReason("settings");
-	process.exitCode = e instanceof SettingsError ? 2 : 1;
+	const usage = typeof e.message === "string" && e.message.startsWith("Usage:");
+	process.exitCode = e instanceof SettingsError || usage ? 2 : 1;
 }

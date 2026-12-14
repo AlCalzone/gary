@@ -113,7 +113,7 @@ t.check("gary item keeps to the first page", json(gary(["item", "pr", "25"], { "
 let r = gary(["push-check", "--pr", "12", "--sha", "abc"]);
 t.check("push-check needs a full SHA", r.status === 1 && /full 40-character SHA/.test(r.stderr), r.stderr);
 r = gary(["push-check"]);
-t.check("push-check without a PR prints its usage", r.status === 1 && /Usage: gary push-check/.test(r.stderr), r.stderr);
+t.check("push-check without a PR prints its usage", r.status === 2 && /Usage: gary push-check/.test(r.stderr), r.stderr);
 
 // ---------- route rules and the validator ----------
 for (const type of ["take_over", "revise", "address_review", "drive", "format"]) {

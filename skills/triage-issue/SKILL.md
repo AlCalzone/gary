@@ -32,7 +32,7 @@ Address the reporter directly in every suggested reply. The reply must be ready 
 
 ## 0. Claim
 
-Claim the item with `gary claim <itemId> review --run <run>`, with the run id from the brief, and release it at the end, also on failure. Exit code 3 means another run reviews it: return the previous item doc unchanged and stop.
+Claim the item with `gary claim <itemId> review --run <run>`, with the run id from the brief. Release it at the end with `gary release <itemId> review --run <run>`, also on failure. Both commands need the kind `review` and `--run`. Exit code 3 means another run reviews it: return the previous item doc unchanged and stop.
 
 ## 1. Gather
 
@@ -112,6 +112,6 @@ Read "Solved and closed threads" in the classification file before you write the
 
 Delete the downloaded files when you are done, because they can hold secrets. Keep a short note of the findings in your scratch directory if they are long.
 
-Your final report is the item doc as one JSON object and nothing else: no prose, no code fence. Set `reviewDepth` to `full` and `reviewedAt` to now. Copy the GitHub-derived fields from the snapshot entry. Keep the existing `priority`, or leave it out for a new item: the routine sets it. An item without routes has no `hint` and still has `effortMinutes`, usually 1 (`item-doc.md`). Check the doc against the validation checklist in `item-doc.md`.
+Your final report is the item doc as one JSON object and nothing else: no prose, no code fence. Set `reviewDepth` to `full` and `reviewedAt` to now. Copy the GitHub-derived fields from the snapshot entry. Keep the existing `priority`, or leave it out for a new item: the routine sets it. An item without routes has no `hint` and still has `effortMinutes`, usually 1 (`item-doc.md`). Check the doc against the validation checklist in `item-doc.md`. Write the doc to a file in your scratch directory and run `gary validate <itemId> --file <that file>`, with `--entry <entry file>` when your brief names the file of the item's snapshot entry. It checks the draft like `gary put` would and writes nothing. Fix every error it prints, then return the doc.
 
 If something stopped the triage, like a file you could not download, still return a valid doc. Put the reason in `state` and choose the route that removes the obstacle, like a request to upload the file here. When no route can help yet, set `reviewDepth: "pending"` and leave out routes. The routine retries it on its next run.

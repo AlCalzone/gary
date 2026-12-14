@@ -42,6 +42,13 @@ export const setExitReason = (reason) => {
 };
 export const currentExitReason = () => exitReason;
 
+let normalExit = false;
+/** Marks the exit code of this process as a normal answer, like a draft that fails its checks. `gary` records no signal for it. */
+export const markExitNormal = () => {
+	normalExit = true;
+};
+export const exitIsNormal = () => normalExit;
+
 /** The key a signal counts under, or null for a run tick or a malformed signal. Keys never carry ids, numbers or paths. */
 export function keyOf(s) {
 	if (!s || typeof s !== "object") return null;
@@ -204,7 +211,7 @@ const COMMAND_HELP = {
 	kind: "It does not run for this kind of instance. The skill step that runs it must skip instances of this kind.",
 	settings: 'The instance\'s settings were invalid each time. Run "gary doctor" to see why.',
 	invalid: "Workers send a document that fails its checks. Run the command by hand to see the problems.",
-	usage: 'Workers call it with arguments it does not accept. Compare the skill step that runs it with "gary help".',
+	usage: 'Workers call it with arguments it does not accept. Compare the skill step that runs it with "gary <command> --help".',
 	refused: "Gary refused it each time. Check whether the skill step that runs it expects the refusal.",
 	error: "It ended with an error each time. Run it by hand to see the error.",
 };

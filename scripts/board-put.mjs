@@ -83,10 +83,8 @@ function fail(message, problems) {
 	process.exit(1);
 }
 
-/** Validates the item as it will be after the write. A merge that touches none of the checked fields passes. */
-async function check(instance, write) {
-	if (!["merge", "replace"].includes(write.op) || !write.path.startsWith("items/")) return;
-	if (write.op === "merge" && !VALIDATED_FIELDS.some((k) => Object.hasOwn(write.data, k))) return;
+/** The errors and warnings of the item as it will be after the write: `{ id, errors, warnings }`. */
+export async function itemProblems(instance, write) {
 	const id = write.path.slice("items/".length);
 	const cur = await readJson(docPath(instance, write.path));
 	const sources = await loadFixSources(instance);
@@ -98,7 +96,19 @@ async function check(instance, write) {
 	}
 	const merged = write.op === "merge" ? mergeFields(cur ?? {}, write.data) : replaceFields(cur, write.data);
 	const fix = merged.kind === "issue" || merged.kind === "discussion" ? fixStateOf(id, sources) : null;
-	const { errors, warnings } = validateItem(id, merged, { mode: accountMode(), profile: loadProfile(), repos: loadInstance(instance).repos, kind: loadInstance(instance).kind, fix, sensitive: touchesSensitive(sources.snapshot[id]), sensitiveOurs: sensitiveOurs(sources.snapshot[id]), entry: sources.snapshot[id], me: loadInstance(instance).config.me });
+	return { id, ...validateItem(id, merged, { mode: accountMode(), profile: loadProfile(), repos: loadInstance(instance).repos, kind: loadInstance(instance).kind, fix, sensitive: touchesSensitive(sources.snapshot[id]), sensitiveOurs: sensitiveOurs(sources.snapshot[id]), entry: sources.snapshot[id], me: loadInstance(instance).config.me }) };
+}
+
+/** The write that stores the draft in `file` as item `id`, with the GitHub-derived fields from `entryFile` when given. */
+export function draftWrite(id, file, entryFile) {
+	return parse(["items", id, file], false, entryFile);
+}
+
+/** Validates the item as it will be after the write. A merge that touches none of the checked fields passes. */
+async function check(instance, write) {
+	if (!["merge", "replace"].includes(write.op) || !write.path.startsWith("items/")) return;
+	if (write.op === "merge" && !VALIDATED_FIELDS.some((k) => Object.hasOwn(write.data, k))) return;
+	const { id, errors, warnings } = await itemProblems(instance, write);
 	for (const w of warnings) console.error(`warning: ${id}: ${w.message}`);
 	if (errors.length) {
 		for (const code of new Set(errors.map((e) => e.code))) recordSignal(instance, { type: "put-rejected", collection: "items", code });
