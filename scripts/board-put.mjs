@@ -1,6 +1,8 @@
 // Writes one board document through the local board server, so the write queues behind maintainer clicks.
 //   gary put items <id> <json file>           the file is the complete item and replaces the stored one
 //   gary put --merge items <id> <json file>   merge the fields into the item, null removes a field
+//   ... --entry <json file>                  copy the GitHub-derived fields from the item's snapshot entry first.
+//                                            A replace also sets reviewedAt to now. With --merge the item file may be left out
 //   gary put items <id> --delete              remove the item
 //   gary put meta <json file>                 replace meta.json
 //   gary put proposals <id> <json file>       write one proposal. --check validates it and writes nothing
@@ -12,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { ID_PATTERN, applyWrite, docPath, mergeFields, readJson, replaceFields, tokenFile } from "./lib/board-store.mjs";
 import { instanceName, loadInstance, loadProfile, rootConfig } from "./lib/config.mjs";
-import { sensitiveOurs, touchesSensitive } from "./lib/facts.mjs";
+import { sensitiveOurs, storedMergeable, storedReviewDecision, touchesSensitive } from "./lib/facts.mjs";
 import { accountMode } from "./lib/gh.mjs";
 import { isEditProposal, occurrences, overridesProblems, proposalTarget, validateProposal, writeLearn } from "./lib/learning.mjs";
 import { VALIDATED_FIELDS, validateItem } from "./lib/validate-item.mjs";
@@ -25,6 +27,45 @@ export const FOCUS_FACT_FIELDS = [
 	"repo", "kind", "number", "title", "url", "author", "authorType", "labels", "isDraft", "ci", "ciOptionalFailing", "updatedAt", "mergeable", "reviewDecision", "isAnswered",
 	"discussionCategory", "openThreads", "reviews", "lastEventUrl", "waitingOn", "dueAt", "dueSource", "series", "priority", "hidden", "snoozedUntil", "handled",
 ];
+
+/**
+ * The GitHub-derived fields of an item from its snapshot entry, as a merge patch.
+ * A field the entry has no value for is null, so the patch removes it from the item.
+ */
+export function entryFields(entry) {
+	const facts = entry.facts ?? {};
+	const patch = {
+		repo: entry.repo, kind: entry.kind, number: entry.number, title: entry.title, url: entry.url, author: entry.author, authorType: entry.authorType,
+		labels: entry.labels ?? [], updatedAt: entry.updatedAt,
+		lastEventUrl: facts.lastEventUrl ?? null, waitingOn: facts.waitingOn ?? null,
+		dueAt: facts.dueAt ?? null, dueSource: facts.dueAt ? facts.dueSource ?? null : null, series: facts.series ?? null,
+	};
+	if (entry.kind === "pr") {
+		const reviews = [...(entry.reviewSummary ?? []), ...(entry.requestedReviewers ?? []).map((r) => ({ author: r.login, isBot: r.isBot === true, state: "pending" }))];
+		Object.assign(patch, {
+			isDraft: entry.isDraft === true, ci: entry.ci ?? null, ciOptionalFailing: entry.ciOptionalFailing?.length ? entry.ciOptionalFailing : null,
+			mergeable: storedMergeable(entry.mergeable), reviewDecision: storedReviewDecision(entry.reviewDecision),
+			openThreads: entry.openThreadCount ?? 0, reviews: reviews.length ? reviews : null,
+		});
+	}
+	if (entry.kind === "discussion") Object.assign(patch, { isAnswered: entry.isAnswered === true, discussionCategory: entry.category ?? null });
+	return patch;
+}
+
+/** The entry of item `id` from a file that holds the entry, a list of entries, or a snapshot with `changed` and `focus`. */
+function readEntry(file, id) {
+	let data;
+	try {
+		data = JSON.parse(readFileSync(file, "utf8"));
+	} catch (e) {
+		fail(`Cannot read ${file}: ${e.message}`);
+	}
+	const list = Array.isArray(data) ? data : Array.isArray(data?.changed) ? [...data.changed, ...(data.focus ?? [])] : [data];
+	const entry = list.find((e) => e?.id === id) ?? (list.length === 1 && list[0]?.id === undefined ? list[0] : null);
+	if (!entry || typeof entry !== "object") fail(`${file} holds no snapshot entry for ${id}. Pass a file with its entry, like the output of gary item ${id}`);
+	if (!["pr", "issue", "discussion"].includes(entry.kind) || !Number.isInteger(entry.number) || typeof entry.repo !== "string") fail(`${file} is no snapshot entry: it needs kind, number and repo`);
+	return entry;
+}
 
 /** Why the write may not touch an item in focus, or null. */
 export function focusWriteRefusal(instance, write) {
@@ -88,8 +129,16 @@ function readDoc(file) {
 	return data;
 }
 
-function parse(argv, merge) {
+function parse(argv, merge, entryFile) {
 	const [collection, ...rest] = argv;
+	if (entryFile) {
+		const [id, file] = rest;
+		const doc = collection === "items" && (rest.length === 2 || (merge && rest.length === 1)) && file !== "--delete" ? (file ? readDoc(file) : {}) : null;
+		if (!doc) fail("Usage: gary put [--merge] items <id> <json file> --entry <entry file>. With --merge the item file may be left out");
+		const patch = entryFields(readEntry(entryFile, id));
+		if (merge) return { op: "merge", path: `items/${id}`, data: { ...doc, ...patch } };
+		return { op: "replace", path: `items/${id}`, data: mergeFields(doc, { ...patch, reviewedAt: new Date().toISOString() }) };
+	}
 	if (collection === "meta" && rest.length === 1) return { op: "set", path: "meta", data: readDoc(rest[0]) };
 	if (collection === "learn" && rest.length === 1) return { op: "learn", data: readDoc(rest[0]) };
 	if (collection === "proposals" && rest.length === 2) return { op: "set", path: `proposals/${rest[0]}`, data: readDoc(rest[1]) };
@@ -99,7 +148,7 @@ function parse(argv, merge) {
 		if (collection === "actions") return { op: "merge", path: `actions/${id}`, data: readDoc(arg) };
 		return { op: merge ? "merge" : "replace", path: `items/${id}`, data: readDoc(arg) };
 	}
-	fail("Usage: gary put [--merge] [--no-validate] [--check] items <id> <json file> | items <id> --delete | meta <json file> | proposals <id> <json file> | learn <json file>");
+	fail("Usage: gary put [--merge] [--no-validate] [--check] items <id> <json file> [--entry <entry file>] | items <id> --delete | meta <json file> | proposals <id> <json file> | learn <json file>");
 }
 
 // An edit proposal must match its file now, so a pass learns of a wrong `before` at once
@@ -161,7 +210,11 @@ export async function sendWrite(instance, write) {
 export async function main(argv) {
 	const noValidate = argv.includes("--no-validate");
 	const checkOnly = argv.includes("--check");
-	const write = parse(argv.filter((a) => a !== "--no-validate" && a !== "--merge" && a !== "--check"), argv.includes("--merge"));
+	const at = argv.indexOf("--entry");
+	if (at >= 0 && !argv[at + 1]) fail("--entry needs the file of the item's snapshot entry");
+	const entryFile = at >= 0 ? argv[at + 1] : null;
+	const rest = argv.filter((a, i) => a !== "--no-validate" && a !== "--merge" && a !== "--check" && (at < 0 || (i !== at && i !== at + 1)));
+	const write = parse(rest, argv.includes("--merge"), entryFile);
 	const instance = instanceName();
 	if (write.op === "learn") {
 		const problems = await writeLearn(write.data);

@@ -15,13 +15,15 @@ The doc shapes are in `<core>/spec/items.md` under Database.
 Write items and `meta.json` with the launcher, never with a plain file write:
 
 ```
-gary put items <id> <json file>
-gary put --merge items <id> <json file>
+gary put items <id> <json file> [--entry <entry file>]
+gary put --merge items <id> [<json file>] [--entry <entry file>]
 gary put items <id> --delete
 gary put meta <json file>
 ```
 
 `gary put items` takes the complete item doc and replaces the stored one. A field the new doc leaves out is gone afterwards, so write every field the item should keep. The maintainer's `hidden`, `snoozedUntil`, `dismissedRoutes` and `handled` always stay as they are, and `priority` stays when the doc has none. The write goes through the board server, which runs one write per doc at a time, so a run cannot erase a maintainer click. When the server is down, it writes the file itself and says so on stderr.
+
+`gary put items <id> <file> --entry <entry file>` first copies the GitHub-derived fields from the item's snapshot entry into the doc, in the form `spec/items.md` stores, and sets `reviewedAt` to now. The entry file is the run's `snapshot.json`, or one entry like the output of `gary item <id>`. A field the entry has no value for, like `ciOptionalFailing` or `dueAt`, is removed. With `--merge` the item file may be left out. Then `gary put --merge items <id> --entry <entry file>` refreshes only those fields and keeps `reviewedAt`.
 
 `gary put --merge items` changes only the fields in the file. A field set to `null` is removed. Use it for partial updates, and to clear `hidden` on an item that changed on GitHub: after the full write, send `{ "hidden": false }` with `--merge`.
 

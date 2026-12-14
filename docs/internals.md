@@ -129,6 +129,7 @@ While Gary is paused, `gary action` refuses every GitHub write with "Gary is pau
 ```sh
 gary put items pr-412 item.json           # the file is the complete item and replaces the stored one
 gary put --merge items pr-412 patch.json  # change only these fields, null removes a field
+gary put items pr-412 item.json --entry run/snapshot.json   # copy the GitHub-derived fields from the entry first
 gary put items pr-412 --delete            # remove the item
 gary put meta meta.json                   # replace meta.json
 gary put proposals <id> <file>            # write a proposal
@@ -139,6 +140,8 @@ gary put learn <file>                     # write the learning cursor
 A replace keeps the maintainer's `hidden` and `snoozedUntil`, and `priority` when the file has none. Every item write maps an old `section` to its `category` (`normalizeCategory` in `scripts/lib/categories.mjs`), and moves a discussion's GitHub category from `category` to `discussionCategory`. The board server serves stored items through the same function, and the page has its own copy of the mapping, so items written before categories stay on the board. Every other field the file leaves out is gone afterwards. A dismissed route goes into the item's `dismissedRoutes`, which the routine never clears. `gary put` refuses a doc that brings back a dismissed route type.
 
 Before every replace, and before a merge that touches `routes`, `threads`, `hint` or `findings`, it validates the item as it will be after the write, with the rules in `spec/items.md` under Validation. A broken rule refuses the write and prints every problem in `problems`. A warning, like an approval while a thread is judged valid, goes to stderr. `--no-validate` skips the check, for migrations.
+
+`--entry` takes the item's snapshot entry, or a file with several entries like the run's `snapshot.json`. It copies the GitHub-derived fields into the doc in the stored form, removes those the entry has no value for, and on a replace sets `reviewedAt` to now. `entryFields` in `scripts/board-put.mjs` holds the list. The routine writes every item this way, so no agent maps a GitHub value by hand. With `--merge` the item file may be left out, which refreshes the facts of an item in focus.
 
 It sends the write through the board server, so it queues behind clicks on the same item. When the server is not running, it writes the file directly with the same merge rules and says so on stderr. It prints `{ "ok": true }`, or `{ "ok": false, "error": … }` and exits with 1.
 

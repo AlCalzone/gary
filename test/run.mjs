@@ -15,6 +15,7 @@ const SUITES = [
 	["node", "learning.test.mjs"],
 	["node", "reconcile.test.mjs"],
 	["node", "rules-hash.test.mjs"],
+	["node", "put-entry.test.mjs"],
 	["node", "answers.test.mjs"],
 	["node", "settings.test.mjs"],
 	["node", "models.test.mjs"],

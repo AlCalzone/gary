@@ -158,9 +158,9 @@ export function validateItem(id, doc, { mode, profile, repos: repoList, fix = nu
 	if (item.ciOptionalFailing !== undefined && !(item.kind === "pr" && Array.isArray(item.ciOptionalFailing) && item.ciOptionalFailing.every(isString))) {
 		err("ciOptionalFailing", "ciOptionalFailing lists the names of a PR's failing optional checks, from the snapshot");
 	}
-	if (item.mergeable !== undefined && !MERGEABLE.includes(item.mergeable)) err("mergeable", `mergeable must be one of ${MERGEABLE.join(", ")}`);
+	if (item.mergeable !== undefined && !MERGEABLE.includes(item.mergeable)) err("mergeable", `mergeable must be one of ${MERGEABLE.join(", ")}, not ${JSON.stringify(item.mergeable)}. gary put --entry copies it from the snapshot entry`);
 	if (item.reviewDecision != null && !DECISIONS.includes(item.reviewDecision)) {
-		err("reviewDecision", `reviewDecision must be one of ${DECISIONS.join(", ")}`);
+		err("reviewDecision", `reviewDecision must be one of ${DECISIONS.join(", ")}, not ${JSON.stringify(item.reviewDecision)}. gary put --entry copies it from the snapshot entry`);
 	}
 	if (item.discussionCategory !== undefined && !(item.kind === "discussion" && isString(item.discussionCategory))) err("discussionCategory", "discussionCategory is the discussion's category name, from the snapshot, and only discussions have one");
 	if (item.analyzedBy !== undefined && item.analyzedBy !== "fallback") err("analyzedBy", 'analyzedBy must be "fallback" when present');
