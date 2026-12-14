@@ -65,7 +65,7 @@ export async function main(argv) {
 			const data = {
 				profile: [...(await mdFiles(join(i.profileDir, "rules"))), ...(await mdFiles(join(i.profileDir, "templates")))],
 				personal: personalFiles(),
-				core: [join(ROOT, "SPEC.md"), ...(await mdFiles(refs)), ...(await coreSkills())],
+				core: [join(ROOT, "SPEC.md"), ...(await mdFiles(join(ROOT, "spec"))), ...(await mdFiles(refs)), ...(await coreSkills())],
 				profileSkills: await profileSkills(i.profileDir),
 			};
 			return print(argv, data, Object.entries(data).map(([k, v]) => `${k}:\n${v.map((f) => `  ${f}`).join("\n")}`).join("\n"));

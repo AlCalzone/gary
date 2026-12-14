@@ -6,7 +6,7 @@ These rules add to the core classification. The repo is Gary itself: the skills,
 
 Every issue is one of the two. `state` opens with the word, like `Bug: the board shows a merged PR as open.` or `Feature: a setting for the day plan's sizes.`
 
-- **Bug**: Gary does something else than `SPEC.md`, the docs or the board's own text say. A crash, a wrong state on the board, a write that a rule should have refused, a rule the agents contradict.
+- **Bug**: Gary does something else than `SPEC.md`, `spec/`, the docs or the board's own text say. A crash, a wrong state on the board, a write that a rule should have refused, a rule the agents contradict.
 - **Feature**: everything else, also a wish worded as a bug, like "Gary should also do X".
 - A question about usage is neither. Answer it with a `reply` that links the docs page, and offer a `close`.
 

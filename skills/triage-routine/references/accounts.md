@@ -1,6 +1,6 @@
 # Accounts and identity
 
-Who writes to GitHub depends on the home `config.json`. SPEC.md "Accounts" is the contract. Three setups:
+Who writes to GitHub depends on the home `config.json`. `spec/routes.md`, "Accounts", is the contract. Three setups:
 
 | setup | config | bot routes | agent routes that push |
 | --- | --- | --- | --- |
@@ -12,7 +12,7 @@ Who writes to GitHub depends on the home `config.json`. SPEC.md "Accounts" is th
 
 ## Writing routes for each setup
 
-- With a bot, use the `as` values from SPEC.md "Routes".
+- With a bot, use the `as` values from `spec/routes.md`, "Routes".
 - Without a bot, a route that would be `as: "bot"` becomes `as: "me"` when it has a prefill: `reply`, `request_logs`, `reopen`, and the body of a `review`. A `review` keeps only its body as `text`. Its inline comments go into that body as a list with `path:line`, because a prefill cannot carry inline comments.
 - Without a bot, routes without a prefill (inline review comments, `move` to a repo, `chore`) appear only with `allowOwnTokenPushes: true`. They keep `as: "bot"`. The server runs them under the maintainer's login, and the card shows the maintainer's avatar.
 - `address_review`, `take_over`, `revise`, `drive` and `follow_up` with `as: "agent"` push code. Offer them only with a bot or with `allowOwnTokenPushes: true`. The same holds for a `take_over` or `revise` in the API form, with `as: "bot"`.

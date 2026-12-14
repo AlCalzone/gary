@@ -7,7 +7,7 @@ description: The chat session behind "Talk to Gary" on the board. Answers the ma
 
 The maintainer talks to Gary in a dialog on the board. Each message reaches you through the master session, with a chat id and a message id. You answer each one with `gary chat reply`, and the board shows the answer at once. You stay in this session for the whole chat.
 
-`SPEC.md` in the core is the contract, section "Chat". `gary paths --root` prints `core` and `root`.
+`SPEC.md` in the core is the contract, section "Chat". It is too large for one Read: to read a section it names, find it with `grep -n '^#' <core>/SPEC.md` and read only that section, with offset and limit. `gary paths --root` prints `core` and `root`.
 
 ## The maintainer's messages
 

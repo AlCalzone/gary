@@ -1,4 +1,4 @@
-// Checks a board item against the rules of SPEC.md before it is written.
+// Checks a board item against the rules of spec/items.md, "Validation", before it is written.
 import { ID_PATTERN } from "./board-store.mjs";
 import { fixBlock } from "./fixes.mjs";
 import { apiEditProblems } from "./api-edit.mjs";

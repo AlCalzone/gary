@@ -24,7 +24,7 @@ Ask for:
 - whether a bot account posts for the maintainer. If yes: its login and the path of a file with its token. The token file stays on the maintainer's machine. Never print it.
 - without a bot: whether agents may push and post under the maintainer's own `gh` login (`allowOwnTokenPushes`). Explain the tradeoff in one sentence: with it, agents can open fix PRs and address reviews, without it every bot route becomes text the maintainer posts.
 
-Write these into `<config>` (SPEC.md "Home"). Leave the limits at their defaults.
+Write these into `<config>` (SPEC.md "config.json", the first of the two sections of that name). SPEC.md is too large for one Read: to read a section this skill names, find it with `grep -n '^#' <core>/SPEC.md` and read only that section, with offset and limit. Leave the limits at their defaults.
 
 ## 1a. A contributions instance
 

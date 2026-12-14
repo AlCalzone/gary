@@ -2,7 +2,9 @@
 
 This page is for people changing Gary itself and for the agents' skills. To use Gary, read [setup.md](setup.md), [board.md](board.md), [configuration.md](configuration.md) and [safety.md](safety.md).
 
-`SPEC.md` is the contract. When this page and the spec disagree, the spec wins.
+`SPEC.md` and the files in `spec/` are the contract. When this page and the spec disagree, the spec wins.
+
+`spec/items.md` and `spec/routes.md` are the part the workers read: the item doc, the routes, the accounts and the actions. Each must fit in one Read of an agent, and `test/spec.test.mjs` fails when one grows over 45,000 bytes. A skill names these files, and for anything else a section of `SPEC.md` to find with `grep`. The test also fails when a skill, a doc or a code comment cites a section that the named spec file does not have.
 
 ## How the pieces connect
 
@@ -134,7 +136,7 @@ gary put learn <file>                     # write the learning cursor
 
 A replace keeps the maintainer's `hidden` and `snoozedUntil`, and `priority` when the file has none. Every item write maps an old `section` to its `category` (`normalizeCategory` in `scripts/lib/categories.mjs`), and moves a discussion's GitHub category from `category` to `discussionCategory`. The board server serves stored items through the same function, and the page has its own copy of the mapping, so items written before categories stay on the board. Every other field the file leaves out is gone afterwards. A dismissed route goes into the item's `dismissedRoutes`, which the routine never clears. `gary put` refuses a doc that brings back a dismissed route type.
 
-Before every replace, and before a merge that touches `routes`, `threads`, `hint` or `findings`, it validates the item as it will be after the write, with the rules in SPEC.md under Validation. A broken rule refuses the write and prints every problem in `problems`. A warning, like an approval while a thread is judged valid, goes to stderr. `--no-validate` skips the check, for migrations.
+Before every replace, and before a merge that touches `routes`, `threads`, `hint` or `findings`, it validates the item as it will be after the write, with the rules in `spec/items.md` under Validation. A broken rule refuses the write and prints every problem in `problems`. A warning, like an approval while a thread is judged valid, goes to stderr. `--no-validate` skips the check, for migrations.
 
 It sends the write through the board server, so it queues behind clicks on the same item. When the server is not running, it writes the file directly with the same merge rules and says so on stderr. It prints `{ "ok": true }`, or `{ "ok": false, "error": … }` and exits with 1.
 

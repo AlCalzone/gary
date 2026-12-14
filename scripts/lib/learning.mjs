@@ -19,7 +19,7 @@ const SETTING_FIELDS = ["id", "createdAt", "kind", "setting", "title", "stats", 
 const SETTING_REASONS = ["agreement", "overrides"];
 const EDIT_FIELDS = ["id", "createdAt", "kind", "title", "why", "evidence", "finding", "target", "file", "before", "after", "group", "overrides", "status", "decidedAt", "reason"];
 // The core files whose rules a proposal may override, relative to the core root
-const CORE_FILE = /^(SPEC\.md|skills\/[A-Za-z0-9_-]+\/(SKILL\.md|references\/[A-Za-z0-9._-]+\.md))$/;
+const CORE_FILE = /^(SPEC\.md|spec\/[A-Za-z0-9._-]+\.md|skills\/[A-Za-z0-9_-]+\/(SKILL\.md|references\/[A-Za-z0-9._-]+\.md))$/;
 const MAX_QUOTE = 4000;
 // What a reconcile pass found in a rule
 export const EDIT_FINDINGS = ["duplicate", "contradiction", "stale", "overruled", "vague", "shared"];
@@ -199,7 +199,7 @@ function overridesShapeProblems(p) {
 	const o = p.overrides;
 	if (!isPlainObject(o) || Object.keys(o).some((k) => !["file", "quote"].includes(k))) return ["overrides must be { file, quote }"];
 	const errors = [];
-	if (!CORE_FILE.test(o.file ?? "")) errors.push("overrides.file must be SPEC.md, skills/<name>/SKILL.md or skills/<name>/references/<file>.md");
+	if (!CORE_FILE.test(o.file ?? "")) errors.push("overrides.file must be SPEC.md, spec/<file>.md, skills/<name>/SKILL.md or skills/<name>/references/<file>.md");
 	if (!isString(o.quote) || o.quote.length > MAX_QUOTE) errors.push(`overrides.quote is required, at most ${MAX_QUOTE} characters`);
 	return errors;
 }

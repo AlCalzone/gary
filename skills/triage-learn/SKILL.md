@@ -113,7 +113,7 @@ A contributions instance has no profile (`profile` is null in `gary paths`). Eve
 
 ### Core overrides
 
-When the maintainer's decisions keep going against a core rule, propose a rule that overrides it. The core rule comes from `<core>/SPEC.md`, a core `SKILL.md` or a file in a core skill's `references/`. The proposal carries `overrides`:
+When the maintainer's decisions keep going against a core rule, propose a rule that overrides it. The core rule comes from `<core>/SPEC.md`, a file in `<core>/spec/`, a core `SKILL.md` or a file in a core skill's `references/`. The proposal carries `overrides`:
 
 ```json
 "overrides": { "file": "skills/triage-routine/references/voice.md", "quote": "Thank the contributor in the first sentence." }

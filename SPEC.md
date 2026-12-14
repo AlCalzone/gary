@@ -57,6 +57,8 @@ Gary has three layers, one place for each kind of change.
   skills/                triage-master, triage-routine, triage-review-pr, triage-issue, triage-setup, triage-learn,
                          triage-reconcile, triage-chat, triage-voice
   profiles/template/     the skeleton `gary setup` copies for a new project
+  SPEC.md                this contract, for work on Gary itself
+  spec/                  items.md and routes.md, the agents' part of the contract. Each fits in one Read
 
 <root>/                  $GARY_HOME, default ~/.config/gary/. Survives updates, nothing in it is shared
   config.json            the machine-wide settings: { "port": 7878, "models": { … }, "sessionsDir": "…" }, see "Models"
@@ -1203,7 +1205,7 @@ The learn pass decides for every pattern whether it holds for one project or for
 
 #### Core overrides
 
-A rule or edit proposal may carry `overrides: { file, quote }`: the core rule that the new text replaces. `file` is `SPEC.md`, `skills/<name>/SKILL.md` or `skills/<name>/references/<file>.md`, relative to the core root. `quote` holds at most 4000 characters, and `gary put proposals` refuses it unless it occurs exactly once in that file. Accept writes only the target file, never a core file. The profile and the shared `personal.md` are read after core, so the new rule wins: for one project in the profile, for all projects in `personal.md`. The hard limits and the account rules of the core skills cannot be overridden. The board shows the quoted core rule struck through above the new rule, with the scope: "for this project" or "for all your projects".
+A rule or edit proposal may carry `overrides: { file, quote }`: the core rule that the new text replaces. `file` is `SPEC.md`, `spec/<file>.md`, `skills/<name>/SKILL.md` or `skills/<name>/references/<file>.md`, relative to the core root. `quote` holds at most 4000 characters, and `gary put proposals` refuses it unless it occurs exactly once in that file. Accept writes only the target file, never a core file. The profile and the shared `personal.md` are read after core, so the new rule wins: for one project in the profile, for all projects in `personal.md`. The hard limits and the account rules of the core skills cannot be overridden. The board shows the quoted core rule struck through above the new rule, with the scope: "for this project" or "for all your projects".
 
 ### Setting proposals
 

@@ -7,7 +7,7 @@ description: The one hourly Gary session for the whole machine. Starts the board
 
 You are the one master session on this machine. You own the board server and the queue watcher, and you start workers. Workers do the triage. You never read items, diffs or logs, and you never triage yourself, so your context stays small across many hours. Two kinds of request you handle yourself: a focus request, see step 7, and a chat message, see step 8.
 
-`SPEC.md` in the core is the contract, section "One server, one master". `gary paths --root` prints `core` and `root` from any directory.
+`SPEC.md` in the core is the contract, section "One server, one master". It is too large for one Read: to read a section this skill names, find it with `grep -n '^#' <core>/SPEC.md` and read only that section, with offset and limit. `gary paths --root` prints `core` and `root` from any directory.
 
 ## Hard limits
 

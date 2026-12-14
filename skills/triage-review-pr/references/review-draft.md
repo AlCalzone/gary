@@ -4,7 +4,7 @@ The PR is in another project. The maintainer is asked to review it there as a re
 
 ## Paths and reading order
 
-A contributions instance has no profile and no checkout: `<profile>` and `<checkout>` are null. Read this file, `<core>/SPEC.md` ("Review drafts" and the `items/<id>.json` shape), `<core>/skills/triage-routine/references/item-doc.md`, `voice.md`, `classification.contributions.md` and `accounts.md`, then the `<personal>` files, shared first. Later wins. Run every `gary` command as `gary --instance <instance> …`.
+A contributions instance has no profile and no checkout: `<profile>` and `<checkout>` are null. Read this file, `<core>/spec/items.md` and `<core>/spec/routes.md`, the section "Review drafts" of `<core>/SPEC.md`, `<core>/skills/triage-routine/references/item-doc.md`, `voice.md`, `classification.contributions.md` and `accounts.md`, then the `<personal>` files, shared first. Later wins. Run every `gary` command as `gary --instance <instance> …`.
 
 The caller passes the PR's snapshot entry, the previous item doc if one exists, and a scratch directory. Without an entry, get it with `gary item pr <n> --repo <owner>/<repo>`. The GitHub-derived fields come only from that entry.
 

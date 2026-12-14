@@ -8,7 +8,7 @@ The board is a set of JSON files under `<state>/board/`. The board server serves
 <state>/board/meta.json           run status
 ```
 
-The doc shapes are in `<core>/SPEC.md` under Database.
+The doc shapes are in `<core>/spec/items.md` under Database.
 
 ## Writing items and meta.json
 

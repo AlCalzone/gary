@@ -8,7 +8,7 @@ These rules add to the core issue triage. Read `rules/classification.md` of this
 2. Decide bug or feature.
 3. For a bug: find the code and the spec section. Reproduce it with a test when a test can show it. The tests need no GitHub access.
 4. For a feature: check that it is core and not one project's rule. Check that a profile field, a rule file or `personal.md` cannot do it already.
-5. Search the open and closed issues and `SPEC.md` for the same request.
+5. Search the open and closed issues, `SPEC.md` and `spec/` for the same request.
 
 ## The three cards
 
@@ -36,7 +36,7 @@ The fix agent follows the core fix rules and these:
 
 - Setup in a new worktree: `npm install`. All tests: `npm test`. The page tests: `npm run test:page`. Both must pass before the PR is ready.
 - A bug fix starts with a failing test. A feature gets tests for its rules.
-- A change in behavior updates `SPEC.md` and the page in `docs/` in the same PR. Docs follow the writing rules the maintainer's `personal.md` names.
+- A change in behavior updates `SPEC.md` or `spec/` and the page in `docs/` in the same PR. Docs follow the writing rules the maintainer's `personal.md` names.
 - Core stays neutral: no repo name, login, label or machine path. Examples use `acme/widgets` and `octocat`.
 - Never weaken a limit in `docs/safety.md`, a server check or a test to make the change work. When the change cannot be done without that, stop and say so in the PR.
 - No new dependency. When the change needs one, stop and say so.

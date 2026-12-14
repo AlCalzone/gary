@@ -41,7 +41,7 @@ Something really important is different from an idea: data loss, a security prob
 
 ## Categories
 
-Check the rules top to bottom. The first match wins. The category values are the ones in SPEC.md. The category names the move the maintainer makes. Who waits decides the group on the board only together with the category (SPEC.md, "Day plan"). Copy `waitingOn` from `facts.waitingOn`, and `dueAt`, `dueSource` and `series` from `facts` when present.
+Check the rules top to bottom. The first match wins. The category values are the ones in `spec/items.md`. The category names the move the maintainer makes. Who waits decides the group on the board only together with the category (`spec/items.md`, "Day plan"). Copy `waitingOn` from `facts.waitingOn`, and `dueAt`, `dueSource` and `series` from `facts` when present.
 
 The effort decides how soon the maintainer gets to it. `effortMinutes` of 1 or 2 puts an item into "Quick & Easy", whatever its category. That means the decision is obvious and the expected change is small: a reorder, a missing field, a typo-level fix, one or two `valid` review comments with clear fixes. That holds for `take_over`, `revise`, `address_review` and `drive` too. When the maintainer has to think about whether to act or about the content, `effortMinutes` is 5 or more: a behavior change, several threads with mixed verdicts, a verdict that needs the maintainer's domain check, a decision on an open question.
 
@@ -214,7 +214,7 @@ When a PR was fully reviewed at the same head SHA and only new comments arrived,
 
 ## Priority
 
-The board ranks the items within each group itself (SPEC.md, "Day plan"): finished work the maintainer asked for first, then items with a due date, the earliest first, then items by outside contributors and reporters before the maintainer's own and bot work, then the lowest `effortMinutes`. `priority` breaks the ties those keys leave, so set it by the same order, 1 for the top of each category.
+The board ranks the items within each group itself (`spec/items.md`, "Day plan"): finished work the maintainer asked for first, then items with a due date, the earliest first, then items by outside contributors and reporters before the maintainer's own and bot work, then the lowest `effortMinutes`. `priority` breaks the ties those keys leave, so set it by the same order, 1 for the top of each category.
 
 Work the maintainer asked the agent for comes back first. An item whose agent job finished since the maintainer last handled it (a take-over, a change they asked for with `revise`, an address-review, a drive, a format, a fix they started) and that now only needs the maintainer's decision is `land`, with the lowest effort its decision allows, so it sits at the very top, newest result first. The maintainer asked for it and is waiting to finish it. Such an item always offers the decision, as "Routes after a push" in `push-to-pr.md` describes: a `merge`, a `review`, or another pass by the agent. A `reply` that only reports the push is no route. This holds whoever authored the PR. It does not hold while CI still runs on the pushed commit, or when the job left something open that needs thought: then the normal rules place it.
 

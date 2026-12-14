@@ -13,7 +13,7 @@ Use the paths the caller passed, or run `gary paths`: `<instance>`, `<core>`, `<
 
 Read in this order. A later file overrides an earlier one:
 
-1. This skill and `<core>/SPEC.md` (the `items/<id>.json` shape and the route table).
+1. This skill, `<core>/spec/items.md` (the `items/<id>.json` shape) and `<core>/spec/routes.md` (the route table). Each fits in one Read. `<core>/SPEC.md` is too large for one Read: when a file names a section that is not in `spec/`, find it with `grep -n '^#' <core>/SPEC.md` and read only that section, with offset and limit.
 2. From the core routine skill: `<core>/skills/triage-routine/references/item-doc.md`, `voice.md`, the classification file for the instance's kind (`classification.<kind>.md`, today the classification file) and `accounts.md`.
 3. `<profile>/rules/review.md`, and the profile's `classification.md` and `voice.md`.
 4. The `<personal>` files, shared first, including any writing rules they name.
