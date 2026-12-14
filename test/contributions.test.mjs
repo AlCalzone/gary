@@ -200,6 +200,8 @@ writeFileSync(ghData, JSON.stringify(searches({ involved: Array.from({ length: 1
 r = cli(["snapshot", "--out", out]);
 snap = JSON.parse(readFileSync(out, "utf8"));
 check("the cap keeps maxItems threads and says where it cut", snap.changed.length + snap.quiet.length <= 10 && snap.cut?.search === "involved" && snap.cut.max === 10 && /stopped at maxItems 10/.test(r.stderr) && /"involved" matched 14 threads/.test(snap.cut.message), { cut: snap.cut, stderr: r.stderr });
+const signals = readFileSync(join(STATE, "signals.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+check("a cut snapshot records a run tick and the cut with numbers only", signals.at(-2)?.type === "run" && signals.at(-1).type === "snapshot-cut" && signals.at(-1).max === 10 && signals.at(-1).left === snap.cut.left && Object.keys(signals.at(-1)).join() === "at,type,max,left", signals.slice(-2));
 const kept = ids([...snap.changed, ...snap.quiet, ...snap.unchanged]);
 check("the cap keeps who waits on the maintainer first", kept.includes("other.lib.pr-5") && kept.includes("mine.tool.pr-7"), kept);
 writeConfig({ include: ["mine/*"] });

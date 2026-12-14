@@ -11,6 +11,7 @@ import { boardDir, readJson } from "./lib/board-store.mjs";
 import { instanceName, loadConfig } from "./lib/config.mjs";
 import { readSnapshotItems } from "./lib/fixes.mjs";
 import { planDrafts, readReviewDrafts, reviewDraftSettings, reviewDraftState } from "./lib/review-drafts.mjs";
+import { setExitReason } from "./lib/health.mjs";
 
 const USAGE = "Usage: gary review-draft plan --snapshot <run>/snapshot.json | list [--json]";
 
@@ -30,6 +31,7 @@ async function boardItems() {
 export async function main(argv) {
 	const config = loadConfig();
 	if (config.kind !== "contributions") {
+		setExitReason("kind");
 		const result = `gary review-draft is for a contributions instance. ${instanceName()} is a maintainer instance.`;
 		console.log(JSON.stringify({ ok: false, kind: config.kind, result }));
 		process.exitCode = 3;

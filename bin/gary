@@ -9,6 +9,7 @@ if (NODE_MAJOR < 24) {
 	process.exit(1);
 }
 const { SettingsError, instanceName, loadConfig, paths, setInstance } = await import("../scripts/lib/config.mjs");
+const health = await import("../scripts/lib/health.mjs");
 
 // Each entry: module, exported function, help text
 const COMMANDS = {
@@ -79,6 +80,7 @@ function refusedByKind(command, args) {
 		console.log(args.includes("--json") ? JSON.stringify(data, null, 2) : `Not due: ${reason}`);
 		return true;
 	}
+	health.setExitReason("kind");
 	const result = `gary ${command} needs a maintainer instance. ${instanceName()} is a contributions instance: it has no profile, bot or checkout, and Gary writes nothing to GitHub for it.`;
 	console.log(JSON.stringify({ ok: false, kind, result }));
 	console.error(result);
@@ -108,6 +110,23 @@ function takeInstance(argv) {
 const { name, rest } = takeInstance(process.argv.slice(2));
 if (name !== null) setInstance(name);
 const [command, ...args] = rest;
+
+// Record a known command that failed, so a failure that repeats across runs reaches the board.
+// The record holds the command, its subcommand, the exit code and a reason word, never other arguments.
+// Exit 3 counts only with a reason the code named, because most refusals are normal answers like a claim held by another run
+process.on("exit", (code) => {
+	if (!Object.hasOwn(COMMANDS, command) || !health.RECORDED_EXITS.includes(code) || health.recordedSpecific()) return;
+	const reason = health.currentExitReason() ?? { 1: "error", 2: "usage" }[code];
+	if (!reason) return;
+	let instance;
+	try {
+		instance = instanceName();
+	} catch {
+		return;
+	}
+	health.recordSignal(instance, { type: "command", command, sub: health.subcommandOf(args), exit: code, reason });
+});
+
 try {
 	if (!command || command === "help" || command === "--help" || command === "-h") {
 		help();
@@ -132,5 +151,6 @@ try {
 	}
 } catch (e) {
 	console.error(`gary ${command}: ${e.message}`);
+	if (e instanceof SettingsError) health.setExitReason("settings");
 	process.exitCode = e instanceof SettingsError ? 2 : 1;
 }

@@ -18,6 +18,7 @@ const SUITES = [
 	["node", "settings.test.mjs"],
 	["node", "models.test.mjs"],
 	["node", "pause.test.mjs"],
+	["node", "health.test.mjs"],
 	["node", "instances.test.mjs"],
 	["node", "migrate.test.mjs"],
 	["node", "facts.test.mjs"],

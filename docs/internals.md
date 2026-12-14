@@ -293,6 +293,22 @@ The switch is `paused: true` in `<state>/control.json`, read fresh on every chec
 
 Pause is per instance: `board.instances[].paused` is in `/api/state` and in `use("board")`. A change sends a `board` SSE event, and the page shim dispatches `board:info`. `gary doctor` reports the switch.
 
+## Repeating problems
+
+A problem that repeats across runs gets one notice on the board. `scripts/lib/health.mjs` holds the signals, the evaluator and the notice texts. "Repeating problems" in SPEC.md has the exact rules.
+
+Code records a signal in `<state>/signals.jsonl` where the problem happens:
+
+- `gary snapshot` writes a `run` tick when it starts, and `snapshot-cut` when `maxItems` cut it.
+- `gary put items` writes `put-rejected` per validator code of a rejected item.
+- `bin/gary` writes `command` from its exit handler for exit 1 and 2, and for exit 3 when the code named a reason with `setExitReason`, like `kind` in `refusedByKind`. It records the command, the subcommand, the exit code and the reason word, never other arguments.
+
+`evaluate()` turns the signals into open problems: 3 of the last 6 runs open a problem, and 3 clean runs in a row clear it. The run tick prunes the file to 14 days and 5000 lines.
+
+The server adds `problems` to each entry of `board.instances[]` and pushes a `board` event when `signals.jsonl` or `health.json` changes. `problem_fix`, `problem_snooze` and `problem_dismiss` go through `/api/action` and write `<state>/health.json`. `problem_fix` recomputes the value from the signals and writes it with `setConfigValue` from `scripts/lib/learning.mjs`, the same code an accepted setting proposal uses.
+
+To add a signal, record it with `recordSignal(instance, { type, … })` at the place the problem is known, add its key to `keyOf()` and its text to `describe()`. Keep ids, numbers from GitHub and free text out of the key and the text.
+
 ## Blocked items
 
 When a safety filter stopped the agent, or its analysis failed three times, the item carries `blocked: { reason: "safety_filter" | "failed", at }` and exactly one route of type `open`: `as: "me"`, no text, no params. The click opens the thread on GitHub. The next full triage drops `blocked`, which happens only after "Analyze again".

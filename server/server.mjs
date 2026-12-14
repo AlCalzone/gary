@@ -12,7 +12,8 @@ import { parseArgs } from "node:util";
 import { ACTIONS, AGENT_ACTIONS, REVIEW_EVENTS, runAction } from "../scripts/lib/actions.mjs";
 import { normalizeCategory } from "../scripts/lib/categories.mjs";
 import { COLLECTIONS, PROPOSAL_ID, applyWrite, docPath, idPattern, readJson, tokenFile, writeAtomic } from "../scripts/lib/board-store.mjs";
-import { applyEdits, applyProposal, applySetting, cut, isEditProposal, isSettingProposal, logDecision } from "../scripts/lib/learning.mjs";
+import { applyEdits, applyProposal, applySetting, cut, isEditProposal, isSettingProposal, logDecision, setConfigValue } from "../scripts/lib/learning.mjs";
+import { DECISIONS_FILE, SIGNALS_FILE, SNOOZE_DAYS, decisionsFile, describe, evaluate, problemNotices, readProblemDecisions, readSignals } from "../scripts/lib/health.mjs";
 import { requestReconcile } from "../scripts/lib/reconcile.mjs";
 import { ACTION_KINDS, claimsDir, listClaims } from "../scripts/lib/claims.mjs";
 import { autoReviewState, readAutoReviews } from "../scripts/lib/auto-review.mjs";
@@ -50,6 +51,7 @@ const FAILED_FOCUS_MS = 24 * 3600000;
 const UNKNOWN_INSTANCE = "Unknown instance.";
 // The only actions a contributions instance takes besides Focus, the review draft clicks, Drive on the maintainer's own PR
 // and a take-over in a repo the maintainer owns. Every other click would write to GitHub, push or need a checkout
+const PROBLEM_ACTIONS = ["problem_fix", "problem_snooze", "problem_dismiss"];
 const CONTRIBUTION_ACTIONS = new Set(["got_it", "reanalyze", "dismiss_route", "accept_proposal", "dismiss_proposal"]);
 const READ_ONLY = [200, { ok: false, result: READ_ONLY_MESSAGE, readOnly: true }];
 // The verdicts as GitHub names them in its "Submit review" form
@@ -515,8 +517,10 @@ export function settingsOf(name) {
 export function instanceInfo(name) {
 	const { instance: i, mode, error, warnings } = settingsOf(name);
 	const paused = isPaused(join(instanceDir(name), "state"));
+	const notices = problemNotices(name);
+	const problems = notices.length ? { problems: notices } : {};
 	if (!i) {
-		return { name, title: name, kind: null, repos: [], repoUrl: null, me: null, bot: null, accountMode: "none", paused, relatedRepos: [], botCommands: {}, escalateAs: "prefill", reviewBots: [], settingsError: error };
+		return { name, title: name, kind: null, repos: [], repoUrl: null, me: null, bot: null, accountMode: "none", paused, relatedRepos: [], botCommands: {}, escalateAs: "prefill", reviewBots: [], settingsError: error, ...problems };
 	}
 	const contributions = i.kind === "contributions";
 	return {
@@ -540,6 +544,7 @@ export function instanceInfo(name) {
 		reviewBots: activeReviewBots(i.config, i.profile).bots.map((b) => b.key),
 		...(error && { settingsError: error }),
 		...(warnings?.length && { settingsWarnings: warnings }),
+		...problems,
 	};
 }
 
@@ -1312,6 +1317,8 @@ export async function startBoardServer({
 		// gary pause and resume change control.json, and open pages show the switch at once
 		addWatch(w, i.state, (_type, file) => {
 			if (file === "control.json") schedulePush(name, "board");
+			// A new signal or a decision on a problem changes the problems of board.instances[]
+			if (file === SIGNALS_FILE || file === DECISIONS_FILE) schedulePush(name, "board");
 			// A recorded fix PR, its ready mark and a new snapshot change item.fix
 			// An automatic review and the answer to its format offer change item.autoReview
 			if (file === "fixes.json" || file === "auto-reviews.json" || file === "snapshot.json" || file === "snapshot.pending.json") schedulePush(name, "items");
@@ -1489,6 +1496,7 @@ export async function startBoardServer({
 		if (!name) return [400, { ok: false, result: UNKNOWN_INSTANCE }];
 		if (body.action === "dismiss_route") return handleDismissRoute(name, body);
 		if (body.action === "accept_proposal" || body.action === "dismiss_proposal") return handleProposal(name, body);
+		if (PROBLEM_ACTIONS.includes(body.action)) return handleProblem(name, body);
 		if (body.action === "request_reconcile" && settingsOf(name).instance?.kind === "contributions") return READ_ONLY;
 		if (body.action === "request_reconcile") return handleReconcileRequest(name);
 		if (body.action === "end_focus") return handleEndFocus(name, body);
@@ -2591,6 +2599,46 @@ export async function startBoardServer({
 	async function handleReconcileRequest(name) {
 		const at = await requestReconcile(name);
 		return [200, { ok: true, result: "Reconcile requested.", requestedAt: at }];
+	}
+
+	// Fix, snooze or dismiss a repeating problem. The fix value comes from the signals, and the page sends only the key.
+	// All three change only local files, so they run in dry-run mode and while paused too
+	async function handleProblem(name, body) {
+		const { key } = body;
+		if (typeof key !== "string" || key.length > 200) return [400, { ok: false, result: "key is invalid." }];
+		const file = decisionsFile(name);
+		return withLock(docLocks, file, async () => {
+			const open = evaluate(readSignals(name));
+			const p = open.find((x) => x.key === key);
+			if (!p) return [200, { ok: false, result: "This problem has cleared. Reload the board." }];
+			const now = new Date();
+			let entry;
+			let reply;
+			if (body.action === "problem_fix") {
+				const fix = describe(p).fix;
+				if (!fix) return [200, { ok: false, result: "This problem has no fix to apply." }];
+				const configFile = join(instanceDir(name), "config.json");
+				let applied;
+				try {
+					applied = await withLock(docLocks, configFile, () => setConfigValue(fix.key, fix.value, name));
+				} catch (e) {
+					return [200, { ok: false, result: e.message }];
+				}
+				entry = { fixedAt: now.toISOString() };
+				reply = { ok: true, result: `${fix.key} is ${fix.value} now. The next run uses it.`, setting: { key: fix.key, value: fix.value }, changed: applied.changed };
+			} else if (body.action === "problem_snooze") {
+				entry = { snoozedUntil: new Date(now.getTime() + SNOOZE_DAYS * 86400000).toISOString() };
+				reply = { ok: true, result: `Snoozed for ${SNOOZE_DAYS} days.` };
+			} else {
+				entry = { dismissedSince: p.since };
+				reply = { ok: true, result: "Dismissed until it clears." };
+			}
+			// Keep the decisions of open problems only, so the file stays small
+			const kept = Object.entries(readProblemDecisions(name)).filter(([k]) => open.some((x) => x.key === k));
+			await writeAtomic(file, { ...Object.fromEntries(kept), [key]: entry });
+			schedulePush(name, "board");
+			return [200, reply];
+		});
 	}
 
 	async function acceptSetting(name, file, p, decidedAt) {

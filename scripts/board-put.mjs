@@ -18,6 +18,7 @@ import { isEditProposal, occurrences, overridesProblems, proposalTarget, validat
 import { VALIDATED_FIELDS, validateItem } from "./lib/validate-item.mjs";
 import { fixForOf, fixPrNumbers, fixStateOf, loadFixSources } from "./lib/fixes.mjs";
 import { focusHold, focusRefusal } from "./lib/focus.mjs";
+import { recordSignal, setExitReason } from "./lib/health.mjs";
 
 // `FOCUS_FACT_FIELDS` names what a write may change on an item in focus: the facts from GitHub, the rank and the maintainer's fields
 export const FOCUS_FACT_FIELDS = [
@@ -58,7 +59,10 @@ async function check(instance, write) {
 	const fix = merged.kind === "issue" || merged.kind === "discussion" ? fixStateOf(id, sources) : null;
 	const { errors, warnings } = validateItem(id, merged, { mode: accountMode(), profile: loadProfile(), repos: loadInstance(instance).repos, kind: loadInstance(instance).kind, fix, sensitive: touchesSensitive(sources.snapshot[id]), sensitiveOurs: sensitiveOurs(sources.snapshot[id]), entry: sources.snapshot[id], me: loadInstance(instance).config.me });
 	for (const w of warnings) console.error(`warning: ${id}: ${w.message}`);
-	if (errors.length) fail(`${id} breaks ${errors.length} rule${errors.length === 1 ? "" : "s"}, nothing was written`, errors.map((e) => e.message));
+	if (errors.length) {
+		for (const code of new Set(errors.map((e) => e.code))) recordSignal(instance, { type: "put-rejected", collection: "items", code });
+		fail(`${id} breaks ${errors.length} rule${errors.length === 1 ? "" : "s"}, nothing was written`, errors.map((e) => e.message));
+	}
 }
 
 /** The problems in a meta.json document. Only the fields the learning loop reads are checked. */
@@ -161,7 +165,10 @@ export async function main(argv) {
 	const instance = instanceName();
 	if (write.op === "learn") {
 		const problems = await writeLearn(write.data);
-		if (problems.length) fail("learn.json is invalid, nothing was written", problems);
+		if (problems.length) {
+			setExitReason("invalid");
+			fail("learn.json is invalid, nothing was written", problems);
+		}
 		console.log(JSON.stringify({ ok: true }));
 		return;
 	}
@@ -170,12 +177,18 @@ export async function main(argv) {
 		const problems = validateProposal(write.path.slice("proposals/".length), write.data);
 		if (!problems.length && isEditProposal(write.data)) problems.push(...(await editTargetProblems(write.data, instance)));
 		if (!problems.length) problems.push(...(await overridesProblems(write.data)));
-		if (problems.length) fail("The proposal is invalid, nothing was written", problems);
+		if (problems.length) {
+			setExitReason("invalid");
+			fail("The proposal is invalid, nothing was written", problems);
+		}
 		if (checkOnly) return console.log(JSON.stringify({ ok: true, checked: true }));
 	}
 	if (write.path === "meta") {
 		const problems = validateMeta(write.data);
-		if (problems.length) fail("meta.json is invalid, nothing was written", problems);
+		if (problems.length) {
+			setExitReason("invalid");
+			fail("meta.json is invalid, nothing was written", problems);
+		}
 	}
 	const held = focusWriteRefusal(instance, write);
 	if (held) {

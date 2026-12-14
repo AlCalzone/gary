@@ -11,6 +11,7 @@ import { NODE_FIELDS, SEARCH_QUERY, contributionFacts, contributionId, contribut
 import { lastReview, maintainerJoinedAt, offerAnswer, reRequestedAt, readAutoReviews } from "./lib/auto-review.mjs";
 import { aiFacts, buildTimeline, draftWaiting, dueFacts, feedbackFacts, issueFacts, lastEventBy, oursAlone, prFacts, reviewRequestsFor, seriesOf, sizeFacts, speakerFacts } from "./lib/facts.mjs";
 import { activityOf } from "./lib/since.mjs";
+import { recordSignal } from "./lib/health.mjs";
 import { attachChecks, ciOf, optionalFailingOf } from "./lib/ci.mjs";
 import { canReadProjects, graphql, writeLogin } from "./lib/gh.mjs";
 import { fixPrNumbers, patchFixRecord, readFixRecords, vanishedFixPrs } from "./lib/fixes.mjs";
@@ -291,6 +292,7 @@ export function outPath(argv) {
 export async function main(argv = []) {
 	if (argv.includes("--commit")) return commit();
 	const out = outPath(argv);
+	recordSignal(instanceName(), { type: "run" });
 
 	const config = loadConfig();
 	if (isContributions(config)) return contributionsMain(config, out);
@@ -712,7 +714,10 @@ async function contributionsMain(config, out) {
 	await notePosted([...hits].map(([id, { node }]) => [id, node]));
 	mkdirSync(stateDir(), { recursive: true });
 	writeFileSync(PENDING(), JSON.stringify({ fetchedAt, items: current }, null, "\t") + "\n");
-	if (cut) console.error(`gary snapshot: ${cutMessage(cut)}`);
+	if (cut) {
+		console.error(`gary snapshot: ${cutMessage(cut)}`);
+		recordSignal(instanceName(), { type: "snapshot-cut", max: cut.max, left: cut.left });
+	}
 	const output = { changed, quiet, focus: [], unchanged, closed, stale: { issues: 0, discussions: 0 }, ...(cut && { cut: { ...cut, message: cutMessage(cut) } }) };
 	if (!out) return void process.stdout.write(JSON.stringify(output) + "\n");
 	mkdirSync(dirname(out), { recursive: true });

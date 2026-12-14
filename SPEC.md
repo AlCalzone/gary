@@ -272,6 +272,52 @@ While paused:
 
 `board.instances[].paused` in `/api/state` and in `use("board")` shows the switch per instance. The event stream sends a `board` event with the full board object when a `control.json` changes. `gary doctor` reports the state.
 
+## Repeating problems
+
+Gary notices a problem that repeats across runs and shows it on the board once, with what to do. Code records a signal where the problem happens. Code counts the signals per run. No agent writes or judges a signal, and nothing parses a run summary.
+
+### Signals
+
+`<state>/signals.jsonl` holds one JSON object per line, written by `scripts/lib/health.mjs`:
+
+```jsonc
+{ "at": "2026-12-07T15:25:02Z", "type": "run" }
+{ "at": "2026-12-07T15:25:40Z", "type": "snapshot-cut", "max": 150, "left": 21 }
+{ "at": "2026-12-07T15:31:12Z", "type": "command", "command": "reconcile", "sub": "due", "exit": 3, "reason": "kind" }
+{ "at": "2026-12-07T15:33:05Z", "type": "put-rejected", "collection": "items", "code": "effortMinutes" }
+```
+
+- `run`: `gary snapshot` writes it when it starts, without `--commit`. It marks one run. Ticks less than 15 minutes apart count as one run.
+- `snapshot-cut`: `gary snapshot` writes it when `maxItems` cut the snapshot, with the cap and the `left` count of the work list's `cut`.
+- `put-rejected`: `gary put items` writes one per distinct validator code of a rejected item, and then no `command` signal.
+- `command`: `gary` writes it when a command ends with exit 1 or 2, or with exit 3 and a reason the code named. `sub` is the first argument that is not a flag, when it is a lowercase word without digits, like `due` or `items`. Other arguments are never recorded. `reason` is a word: `kind` for a command the instance's kind cannot run, `settings` for invalid settings, `invalid` for a document `gary put` refused, `error` for any other exit 1 and `usage` for any other exit 2. Exit 3 without a named reason is a normal answer, like a claim another run holds, and is not recorded. Exit 4 (paused) and 5 (still running) are never recorded.
+
+A signal belongs to the newest run that started before it. Each signal has a key without ids, counts or paths: `snapshot-cut`, `command:reconcile due:3:kind`, `put:items:effortMinutes`. A line with a field outside its pattern has no key and counts nowhere.
+
+Each run tick drops the signals older than 14 days and all but the newest 5000 lines.
+
+### Problems
+
+A key opens as a problem on a run with its signal, when the signal showed up in 3 of the last 6 runs. It clears after 3 runs in a row without its signal. Hits from before the clear do not count toward opening it again. The constants `RUNS_WINDOW`, `RUNS_TO_OPEN`, `CLEAN_RUNS_TO_CLEAR`, `SAME_RUN_MINUTES`, `KEEP_DAYS` and `MAX_SIGNALS` hold these numbers.
+
+`board.instances[].problems` in `/api/state` and in `use("board")` lists the open problems the maintainer has not set aside, most runs first, for both kinds of instance. Each is `{ key, title, text, fix? }`. Code builds every word from the counts, command names and validator codes:
+
+- `snapshot-cut`: "The snapshot was cut in 5 of the last 6 runs" and "Each time it stopped at maxItems 150, so threads past that limit are missing from the board." `fix` is `{ label: "Raise maxItems to 210", key: "maxItems", value: 210 }`. The value is `(max + left) × 1.2`, rounded up to tens and at most 500. At 500 there is no `fix`, and the text says to narrow `include` or add repos to `exclude`.
+- `command`: '"gary reconcile due" was refused in 3 of the last 6 runs', or "failed" for exit 1 and 2, and one sentence per reason on what to do.
+- `put-rejected`: '"gary put items" rejected documents for "effortMinutes" in 3 of the last 6 runs' and 'Workers write documents that break the check "effortMinutes". Check what the skills tell workers about it.'
+
+The server pushes a `board` event when `signals.jsonl` or `health.json` changes.
+
+### Fix, Snooze and Dismiss
+
+`/api/action` takes `{ instance, action, key }` with one of these actions. Each changes only local files, so it runs in dry-run mode and while the instance is paused.
+
+- `problem_fix`: the server computes the fix from the signals again and writes its one key into the instance's `config.json` with the code that applies a setting proposal. The config is validated before the write, other keys and the indentation stay. A value from the page is ignored. The answer is "maxItems is 210 now. The next run uses it."
+- `problem_snooze`: hides the problem for 7 days.
+- `problem_dismiss`: hides it until it clears. When it opens again later, it shows again.
+
+The server is the one writer of `<state>/health.json`: `{ "<key>": { "fixedAt" } | { "snoozedUntil" } | { "dismissedSince" } }`. A fixed problem stays hidden until its signal comes back after the fix. Each write drops the entries of problems that are no longer open. A key that is not open answers `{ ok: false, result: "This problem has cleared. Reload the board." }`.
+
 ## Categories
 
 This section is in [spec/items.md](spec/items.md#categories).
