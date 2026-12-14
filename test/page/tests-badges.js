@@ -22,6 +22,13 @@
   ok("one badge per review with its state", rv.map((b) => b.className.split(" ")[1]).join() === "rv-approved,rv-commented,rv-changes_requested,rv-pending,rv-dismissed");
   ok("Copilot is shortened and shows its open thread count", /^Copilot·2/.test(rv[1].textContent.replace(/\s/g, "")));
   ok("badges link only to github.com, pending is no link", rv[0].tagName === "A" && rv[0].href.startsWith("https://github.com/") && rv[2].tagName === "SPAN" && rv[3].tagName === "SPAN" && rv[4].tagName === "A");
+  const merged = reviewsPerReviewer({ author: "martin", reviews: [
+    { author: "Martin", state: "commented", submittedAt: "2026-12-11T11:13:59Z" }, { author: "martin", state: "commented", submittedAt: "2026-12-11T11:14:02Z" },
+    { author: "bob", state: "approved", submittedAt: "2026-12-10T10:00:00Z", openThreadCount: 1 }, { author: "bob", state: "commented", submittedAt: "2026-12-11T10:00:00Z", openThreadCount: 2 },
+    { author: "eve", state: "commented", submittedAt: "2026-12-10T10:00:00Z", url: "u1" }, { author: "eve", state: "commented", submittedAt: "2026-12-11T10:00:00Z", url: "u2" },
+  ] });
+  ok("the PR author's own reviews get no badge, and each reviewer gets one", merged.map((r) => r.author).join() === "bob,eve");
+  ok("a reviewer's verdict wins over a later comment, and open comments add up", merged[0].state === "approved" && merged[0].openThreadCount === 3 && merged[1].url === "u2");
   ok("badge tooltip names the state and time", /octocat: Approved, 1h ago/.test(rv[0].title));
   ok("no review icon next to the kind icon in the dialog when badges exist", !document.querySelector("#d-ref svg[aria-label^='Review']"));
   const th = document.querySelector("#d-threads details.threads");

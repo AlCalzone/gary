@@ -2343,10 +2343,32 @@ function reviewerName(login) {
   return /^copilot-pull-request-reviewer(\[bot\])?$/i.test(login) ? "Copilot" : login;
 }
 
+// The reviews the badges show: one per reviewer, and none by the PR's author, whose "reviews" are replies in threads.
+// A reviewer's newest verdict wins over their later comments. Their open comments add up.
+function reviewsPerReviewer(d) {
+  const author = str(d.author).toLowerCase();
+  const decisive = (r) => r.state !== "commented" && r.state !== "pending";
+  const byLogin = new Map();
+  for (const r of Array.isArray(d.reviews) ? d.reviews : []) {
+    if (!r || typeof r !== "object") continue;
+    const login = str(r.author).toLowerCase();
+    if (login && login === author) continue;
+    const count = Number.isInteger(r.openThreadCount) && r.openThreadCount > 0 ? r.openThreadCount : 0;
+    const seen = byLogin.get(login);
+    if (!login || !seen) {
+      byLogin.set(login || Symbol("unknown"), { ...r, openThreadCount: count });
+      continue;
+    }
+    const newer = str(r.submittedAt) >= str(seen.submittedAt);
+    const wins = r.state === "pending" || (seen.state !== "pending" && (decisive(r) ? !decisive(seen) || newer : !decisive(seen) && newer));
+    byLogin.set(login, { ...(wins ? r : seen), openThreadCount: seen.openThreadCount + count });
+  }
+  return [...byLogin.values()];
+}
+
 // One badge per reviewer. A submitted review links to GitHub, a requested one does not.
 function reviewBadges(d) {
-  const reviews = Array.isArray(d.reviews) ? d.reviews.filter((r) => r && typeof r === "object") : [];
-  return reviews.map((r) => {
+  return reviewsPerReviewer(d).map((r) => {
     const st = Object.hasOwn(REVIEW_LOOK, r.state) ? r.state : "commented";
     const [ic, cls, words] = REVIEW_LOOK[st];
     const login = str(r.author);
