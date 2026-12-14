@@ -262,6 +262,15 @@ export function sensitiveOurs(entry) {
 	return touchesSensitive(entry) === true && (entry.sensitiveOurs === true || entry.facts?.sensitiveOurs === true);
 }
 
+const MERGEABLE_STATES = { MERGEABLE: "mergeable", CONFLICTING: "conflicting", UNKNOWN: "unknown" };
+const REVIEW_DECISIONS = { APPROVED: "approved", CHANGES_REQUESTED: "changes_requested", REVIEW_REQUIRED: "pending" };
+
+/** A PR's `mergeable` in the form the item doc stores. It takes GitHub's value or a stored one. */
+export const storedMergeable = (value) => MERGEABLE_STATES[value] ?? (Object.values(MERGEABLE_STATES).includes(value) ? value : "unknown");
+
+/** A PR's `reviewDecision` in the form the item doc stores, or null when GitHub has none because the repo requires no review. */
+export const storedReviewDecision = (value) => REVIEW_DECISIONS[value] ?? (Object.values(REVIEW_DECISIONS).includes(value) ? value : null);
+
 /** The facts of a PR entry from the snapshot. */
 export function prFacts(entry) {
 	const approvedBy = (entry.reviewSummary ?? []).filter((r) => r.state === "approved").map((r) => r.author);
@@ -279,7 +288,7 @@ export function prFacts(entry) {
 		openThreadCount,
 		approvedBy,
 		changesRequestedBy,
-		isClean: entry.mergeable === "MERGEABLE" && ciGreen && openThreadCount === 0 && changesRequestedBy.length === 0,
+		isClean: storedMergeable(entry.mergeable) === "mergeable" && ciGreen && openThreadCount === 0 && changesRequestedBy.length === 0,
 	};
 }
 

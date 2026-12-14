@@ -1570,6 +1570,17 @@ A PR's `ci` comes from GitHub's check rollup: `SUCCESS` is `passing`, `FAILURE` 
 
 `ciOptionalFailing` lists the failing newest checks that are not required, at most 5 names. It is set only when the PR has required checks, and absent otherwise. The board shows it as a warning icon, unless `ci` is `failing`. The routine and the refresh copy it into the item, and remove it from the item when the entry has none. Series count a PR as unready by this `ci`. The PRs that name a discussion get the same `ci`.
 
+### Merge state and review decision
+
+A PR entry of the snapshot and of `gary item` carries `mergeable` and `reviewDecision` in the form the item doc stores:
+
+```
+mergeable:       MERGEABLE -> mergeable, CONFLICTING -> conflicting, UNKNOWN and anything else -> unknown
+reviewDecision:  APPROVED -> approved, CHANGES_REQUESTED -> changes_requested, REVIEW_REQUIRED -> pending, null -> null
+```
+
+GitHub gives a null `reviewDecision` when the repo requires no review. The item doc then leaves it out or holds null. The refresh of `POST /api/refresh` maps `mergeable` the same way.
+
 The PR and issue queries add `milestone { title dueOn }`, PRs `closingIssuesReferences` (first 5) and issues `parent`. When the token may read GitHub Projects they add `projectItems` (first 5) with their date field values (first 20).
 
 Every entry of the full snapshot and of `gary item` carries `facts`, computed by code:

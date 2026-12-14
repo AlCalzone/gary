@@ -141,6 +141,7 @@ check("mergeReminderDaysFor takes repos and whole days only", validateConfig({ k
 check("canMerge follows the login's permission on the repo", own.canMerge === true && byId["other.lib.pr-5"].facts.canMerge === false, [own.canMerge, byId["other.lib.pr-5"].facts.canMerge]);
 check("a merged PR of the maintainer's carries who merged it", byId["other.lib.pr-8"].facts.closed.by === "dave" && byId["other.lib.pr-8"].facts.closed.how === "merged" && byId["other.lib.pr-8"].facts.news.some((n) => n.kind === "merged"));
 check("only the instance's maintainer is us in the timeline, so a maintainer who spoke last waits on them", byId["other.lib.issue-4"].facts.timeline.find((e) => e.author === "dave").side === "them" && byId["other.lib.issue-4"].facts.waitingOn === "us");
+check("a contributions PR entry carries mergeable and reviewDecision in the stored form", byId["mine.tool.pr-7"].mergeable === "mergeable" && byId["mine.tool.pr-7"].reviewDecision === null, [byId["mine.tool.pr-7"].mergeable, byId["mine.tool.pr-7"].reviewDecision]);
 check("no cut without a cap", snap.cut === undefined && snap.stale.issues === 0);
 const log = readFileSync(ghLog, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((l) => /ContributionsSearch/.test(l.stdin));
 const queries = log.map((l) => JSON.parse(l.stdin).variables.q);

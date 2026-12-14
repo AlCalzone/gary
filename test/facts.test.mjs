@@ -125,6 +125,14 @@ try {
 	out = { error: snap.stdout + snap.stderr };
 }
 t.check("the full snapshot carries lastEventUrl too", out.changed?.find((e) => e.id === "issue-23")?.facts.lastEventUrl === "https://github.com/acme/widgets/issues/23#issuecomment-333");
+t.check("GitHub's merge state maps to the stored form", f.storedMergeable("MERGEABLE") === "mergeable" && f.storedMergeable("CONFLICTING") === "conflicting" && f.storedMergeable("UNKNOWN") === "unknown" && f.storedMergeable("conflicting") === "conflicting" && f.storedMergeable(undefined) === "unknown");
+t.check("GitHub's review decision maps to the stored form", f.storedReviewDecision("APPROVED") === "approved" && f.storedReviewDecision("CHANGES_REQUESTED") === "changes_requested" && f.storedReviewDecision("REVIEW_REQUIRED") === "pending" && f.storedReviewDecision("pending") === "pending" && f.storedReviewDecision(null) === null);
+t.check("a clean PR in the stored form is clean", f.prFacts({ ...pr, mergeable: "mergeable" }).isClean && !f.prFacts({ ...pr, mergeable: "conflicting" }).isClean);
+const entry12 = out.changed?.find((e) => e.id === "pr-12");
+const entry18 = out.changed?.find((e) => e.id === "pr-18");
+t.check("snapshot entries carry mergeable and reviewDecision in the stored form", entry12?.mergeable === "mergeable" && entry12.reviewDecision === "approved" && entry18?.reviewDecision === null && pr12.mergeable === "mergeable" && pr12.reviewDecision === "approved", { entry12: entry12 && [entry12.mergeable, entry12.reviewDecision], entry18: entry18?.reviewDecision, item: [pr12.mergeable, pr12.reviewDecision] });
+const decisionErrors = (reviewDecision) => validateItem("pr-12", { kind: "pr", reviewDecision }, { mode: "bot", profile: { repo: "acme/widgets" } }).errors.filter((e) => e.code === "reviewDecision");
+t.check("an item may hold a null reviewDecision, copied from an entry of a repo that requires no review", decisionErrors(null).length === 0 && decisionErrors("pending").length === 0 && decisionErrors("review_required").length === 1);
 t.check("every snapshot entry has facts", out.changed?.length > 0 && out.changed.every((e) => e.facts && Array.isArray(e.facts.timeline) && typeof e.facts.waitingOn === "string"), out);
 t.check("the full snapshot fetches the missing replies too", out.changed?.find((e) => e.id === "disc-35")?.facts.timeline.filter((e) => e.kind === "reply").length === 3, out.changed?.find((e) => e.id === "disc-35"));
 const pending = JSON.parse(readFileSync(join(root, "instances", "widgets", "state", "snapshot.pending.json"), "utf8"));

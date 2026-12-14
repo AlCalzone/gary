@@ -28,7 +28,7 @@ Check the rules top to bottom. The first match wins. The board puts every catego
 ### `act`: something only the maintainer can do next, on their own PR or issue
 
 - The maintainer's PR has a change request, open review threads by others, or a question to the maintainer in `facts.news`. `state` names who asked what, like `Bob asked you to split the commit.` Route: a `reply` with a draft the maintainer adapts. When the request is a concrete code change, the route is a `drive`, see "Drive on the maintainer's own PR". Without one, `open`.
-- The maintainer's PR's CI fails (`facts.ci: "failing"`) because of the PR's own change, or it has merge conflicts (`mergeable: "CONFLICTING"`). `state` names the failing part when the entry says it. Route: a `drive` with the fix as its text when the rules below allow it, otherwise `open`.
+- The maintainer's PR's CI fails (`facts.ci: "failing"`) because of the PR's own change, or it has merge conflicts (`mergeable: "conflicting"`). `state` names the failing part when the entry says it. Route: a `drive` with the fix as its text when the rules below allow it, otherwise `open`.
 - Someone asked the maintainer a question in a thread of the maintainer's own (`asksMe` on a news entry by someone who is not a bot). Route: `reply`.
 
 ### `unblock`: someone waits on the maintainer's review or the maintainer's answer

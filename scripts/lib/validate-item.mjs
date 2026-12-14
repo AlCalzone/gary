@@ -159,7 +159,7 @@ export function validateItem(id, doc, { mode, profile, repos: repoList, fix = nu
 		err("ciOptionalFailing", "ciOptionalFailing lists the names of a PR's failing optional checks, from the snapshot");
 	}
 	if (item.mergeable !== undefined && !MERGEABLE.includes(item.mergeable)) err("mergeable", `mergeable must be one of ${MERGEABLE.join(", ")}`);
-	if (item.reviewDecision !== undefined && !DECISIONS.includes(item.reviewDecision)) {
+	if (item.reviewDecision != null && !DECISIONS.includes(item.reviewDecision)) {
 		err("reviewDecision", `reviewDecision must be one of ${DECISIONS.join(", ")}`);
 	}
 	if (item.discussionCategory !== undefined && !(item.kind === "discussion" && isString(item.discussionCategory))) err("discussionCategory", "discussionCategory is the discussion's category name, from the snapshot, and only discussions have one");

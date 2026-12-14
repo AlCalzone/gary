@@ -18,7 +18,7 @@ import { requestReconcile } from "../scripts/lib/reconcile.mjs";
 import { ACTION_KINDS, claimsDir, listClaims } from "../scripts/lib/claims.mjs";
 import { autoReviewState, readAutoReviews } from "../scripts/lib/auto-review.mjs";
 import { runApiEdit } from "../scripts/lib/api-edit.mjs";
-import { ownVisit, sensitiveFacts, sensitiveOurs, touchesSensitive } from "../scripts/lib/facts.mjs";
+import { ownVisit, sensitiveFacts, sensitiveOurs, storedMergeable, touchesSensitive } from "../scripts/lib/facts.mjs";
 import { findingKey, findingsByKey } from "../scripts/lib/findings.mjs";
 import { sinceAnchor, sinceSummary } from "../scripts/lib/since.mjs";
 import { latest, pendingHold, requestReviewRound, stageOf, unhandledFeedback } from "../scripts/lib/watch.mjs";
@@ -83,8 +83,6 @@ export const PUSH_BLOCKED_TYPES = ["review", "merge", "close", "address_review",
 const PUSH_BLOCKED = (route) => PUSH_BLOCKED_TYPES.includes(route.type) || (route.type === "chore" && route.params?.action === "ready");
 // The one input of the button that posts the profile's escalate command under the maintainer's login
 export const ESCALATE_MODE = "escalate";
-const MERGEABLE_STATES = { MERGEABLE: "mergeable", CONFLICTING: "conflicting", UNKNOWN: "unknown" };
-
 /** Fingerprint of a drafted route. It changes when the routine rewrites the route or reviews the item again. */
 export function draftHash(route, item) {
 	const text = typeof route?.text === "string" ? route.text : "";
@@ -1922,7 +1920,7 @@ export async function startBoardServer({
 					visit = found;
 				}
 			}
-			if (entry.mergeable !== undefined) next.mergeable = MERGEABLE_STATES[entry.mergeable] ?? "unknown";
+			if (entry.mergeable !== undefined) next.mergeable = storedMergeable(entry.mergeable);
 			if (entry.ci !== undefined) next.ci = entry.ci;
 			if (entry.ciOptionalFailing?.length) next.ciOptionalFailing = entry.ciOptionalFailing;
 			else delete next.ciOptionalFailing;

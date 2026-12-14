@@ -9,7 +9,7 @@ import { ID_PATTERN, boardDir, readJson as readDoc } from "./lib/board-store.mjs
 import { allowedRepo, botLogins, reviewBotsOf, instanceName, instanceNames, isContributions, loadConfig, loadProfile, maintainerLogins, maintainerRepos, repoParts, stateDir } from "./lib/config.mjs";
 import { NODE_FIELDS, SEARCH_QUERY, contributionFacts, contributionId, contributionSearches, kindOfNode, mergeReminderDaysOf, repoCovered, scopeQualifiers } from "./lib/contributions.mjs";
 import { lastReview, maintainerJoinedAt, offerAnswer, reRequestedAt, readAutoReviews } from "./lib/auto-review.mjs";
-import { aiFacts, buildTimeline, draftWaiting, dueFacts, feedbackFacts, issueFacts, lastEventBy, oursAlone, prFacts, reviewRequestsFor, seriesOf, sizeFacts, speakerFacts } from "./lib/facts.mjs";
+import { aiFacts, buildTimeline, draftWaiting, dueFacts, feedbackFacts, issueFacts, lastEventBy, oursAlone, prFacts, reviewRequestsFor, seriesOf, sizeFacts, speakerFacts, storedMergeable, storedReviewDecision } from "./lib/facts.mjs";
 import { activityOf } from "./lib/since.mjs";
 import { recordSignal } from "./lib/health.mjs";
 import { attachChecks, ciOf, optionalFailingOf } from "./lib/ci.mjs";
@@ -566,8 +566,8 @@ function contributionEntry(kind, node, id, classify) {
 		...(node.headRefName && { headRef: node.headRefName }),
 		ci: ciOf(node),
 		...optionalFailingOf(node),
-		reviewDecision: node.reviewDecision,
-		mergeable: node.mergeable,
+		reviewDecision: storedReviewDecision(node.reviewDecision),
+		mergeable: storedMergeable(node.mergeable),
 		...(reviews.length && { reviews: reviews.slice(-10) }),
 		...(requested.length && { requestedReviewers: requested }),
 		...(open.length && { openThreadCount: open.length, openThreads: open.slice(-10).map((t) => toThread(t, classify)) }),
@@ -1139,8 +1139,8 @@ function toPr(n, classify, sensitivePaths) {
 		baseRef: n.baseRefName,
 		ci: ciOf(n),
 		...optionalFailingOf(n),
-		reviewDecision: n.reviewDecision,
-		mergeable: n.mergeable,
+		reviewDecision: storedReviewDecision(n.reviewDecision),
+		mergeable: storedMergeable(n.mergeable),
 		additions: n.additions,
 		deletions: n.deletions,
 		changedFileCount: n.files.totalCount,
