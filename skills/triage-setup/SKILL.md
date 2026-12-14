@@ -15,7 +15,7 @@ Gary runs one instance per repo. Each instance has its own config, state, pause 
 
 Run `gary instances` first. When one exists already, this is a second project: create a new instance, and leave the existing ones alone.
 
-Choose the instance name with the maintainer: short, lowercase, after the repo, like `widgets` for `acme/widgets`. Run `gary setup --instance <name>`. It creates the instance directory with `config.json` and `state/`, and links the launcher when the tool runs from a clone. Then run `gary --instance <name> paths` and note `<core>`, `<home>`, `<profile>` and `<config>`. Pass `--instance <name>` on every later `gary` command in this setup.
+Choose the instance name with the maintainer: short, lowercase, after the repo, like `widgets` for `acme/widgets`. Run `gary setup --instance <name>`. It creates the instance directory with `config.json` and `state/`, and links the launcher when the tool runs from a clone. Then run `gary --instance <name> paths` and note `<core>`, `<home>`, `<profile>` and `<config>`. Pass `--instance <name>` on every later `gary` command in this setup, or start each Bash call that runs `gary` with `export GARY_INSTANCE=<name>;`. Never define a shell function, alias or variable for the command. The shell is zsh: `g`, `gg`, `gr` and `gc` are git aliases there, and an unquoted `$G` stays one word.
 
 Ask for:
 

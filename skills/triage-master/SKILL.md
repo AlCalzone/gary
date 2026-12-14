@@ -175,7 +175,7 @@ Then go back to waiting for queue events.
 
 The maintainer clicked "Focus" on an item. They handle that item 1 on 1 in an agent session, and Gary holds everything else on it until they are done. You find a session that already handles the item, or you start one. You start no worker for it. `SPEC.md`, section "Focus", is the contract.
 
-The queue line is `{ "instance", "id", "itemId", "action": "focus" }`. `id` is the focus request's action doc. Below, `gary` stands for `gary --instance <instance>`.
+The queue line is `{ "instance", "id", "itemId", "action": "focus" }`. `id` is the focus request's action doc. Below, `gary` means a `gary` call that reaches that instance: start every Bash call that runs it with `export GARY_INSTANCE=<instance>;`, or write `gary --instance <instance>` out in full. Never define a shell function, alias or variable for the command. The shell is zsh: `g`, `gg`, `gr` and `gc` are git aliases there, and an unquoted `$G` stays one word.
 
 ### Your harness
 
