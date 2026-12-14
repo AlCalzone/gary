@@ -232,6 +232,13 @@ check("agent routes and merges are refused", errs(withRoute({ type: "follow_up",
 check("label buttons and wants are refused", errs(withRoute({ type: "reply", as: "me", title: "Reply: x", text: "x", params: { alsoLabel: { add: ["bug"] } } })).includes("contribution-part") && errs({ ...base, category: "decide", wants: { assignees: ["x"] }, wantsReason: "x" }).includes("contribution-wants"));
 check("a repo outside the snapshot is refused", errs({ ...base, repo: "acme/widgets", category: "decide" }).includes("repo"));
 const prBase = { ...base, kind: "pr", number: 5, url: "https://github.com/other/lib/pull/5", author: "alice" };
+const oneThread = [{ id: "PRRT_a", author: "bob", isBot: false, path: "a.c", line: 1, url: "https://github.com/other/lib/pull/5#discussion_r1", summary: "Remarks on a helper.", verdict: "wrong", note: "It asks for no change." }];
+const threadDoc = (params, type = "open") => ({ ...prBase, category: "act", hint: "Resolve bob's thread", priority: 1, threads: oneThread, routes: [{ id: "r1", type, title: "Resolve bob's thread", as: "me", recommended: true, params, ...(type === "reply" && { text: "Done." }) }] });
+const threadErrs = (doc) => validateItem("other.lib.pr-5", doc, opts).errors.map((e) => e.code);
+check("an open route may name one review thread", !threadErrs(threadDoc({ threadId: "PRRT_a" })).some((c) => c === "open-route" || c === "route-thread"), threadErrs(threadDoc({ threadId: "PRRT_a" })));
+check("a reply route may name one review thread", !threadErrs(threadDoc({ threadId: "PRRT_a" }, "reply")).includes("route-thread"));
+check("a threadId that is no entry of threads is refused", threadErrs(threadDoc({ threadId: "PRRT_x" })).includes("route-thread"));
+check("an open route still takes no other params", threadErrs(threadDoc({ threadId: "PRRT_a", event: "approve" })).includes("open-route"));
 const takeOver = { type: "take_over", as: "agent", title: "Take over: fix the findings", text: "Fix the two findings." };
 check("a take-over is refused in a repo the maintainer does not own", validateItem("other.lib.pr-5", { ...prBase, category: "unblock", hint: takeOver.title, priority: 1, routes: [{ id: "r1", recommended: true, ...takeOver }] }, { ...opts, entry: { author: "alice", githubState: "open" }, me: ME }).errors.some((e) => e.code === "contribution-take-over" && /only in repos you own/.test(e.message)));
 check("pushed is only for a take-over, and takenOver never", errs({ ...prBase, category: "decide", pushed: { action: "drive", sha: "a".repeat(40), at: ago(1) } }).includes("contribution-pushed") && errs({ ...prBase, category: "decide", takenOver: true }).includes("contribution-takenOver"));

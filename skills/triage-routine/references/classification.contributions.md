@@ -83,7 +83,7 @@ Nothing relevant since `lookedAt` and nothing to do: write the item without rout
 
 ## Routes
 
-Allowed route types are `reply`, `review`, `close` and `open`, each with `as: "me"`, `drive` with `as: "agent"` on the maintainer's own PR, and `take_over` with `as: "agent"` on someone else's PR in a repo the maintainer owns. The validator refuses every other type, every other actor, `alsoLabel`, `alsoAnswer` and inline review comments. The other exception is the pending review route of a review draft, below. There is no `merge` route: the board offers no merge, and `open` takes the maintainer to the PR. There are no other agent routes, no labels, no fixes and no escalation.
+Allowed route types are `reply`, `review`, `close` and `open`, each with `as: "me"`, `drive` with `as: "agent"` on the maintainer's own PR, and `take_over` with `as: "agent"` on someone else's PR in a repo the maintainer owns. The validator refuses every other type, every other actor, `alsoLabel`, `alsoAnswer` and inline review comments. The other exception is the pending review route of a review draft, below. There is no `merge` route: the board offers no merge, and `open` takes the maintainer to the PR. A `reply` or `open` route about exactly one review thread names it with `params.threadId`, the thread's `id` in `threads`, so the board opens GitHub at that thread. There are no other agent routes, no labels, no fixes and no escalation.
 
 ## Drive on the maintainer's own PR
 

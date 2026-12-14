@@ -3831,8 +3831,17 @@ function bottomUrl(d) {
   return d.kind === "pr" || d.kind === "discussion" ? base + "#issue-comment-box" : base;
 }
 
+// The URL of the review thread a route names with `params.threadId`, or ""
+function routeThreadUrl(d, r) {
+  const id = str(paramsOf(r).threadId);
+  const t = id && Array.isArray(d.threads) ? d.threads.find((x) => x && x.id === id) : null;
+  const target = t ? str(t.url) : "";
+  return isGithubUrl(target) && target.split("#")[0].startsWith(str(d.url).split("#")[0]) ? target : "";
+}
+
 function routeTarget(d, r, title, body, b) {
   const url = str(d.url).split("#")[0];
+  if ((r.type === "open" || r.type === "reply") && routeThreadUrl(d, r)) return routeThreadUrl(d, r);
   if (r.type === "follow_up") {
     return repoBase(d) + "/issues/new?title=" + encodeURIComponent(title) + "&body=" + encodeURIComponent(body);
   }

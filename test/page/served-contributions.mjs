@@ -98,6 +98,11 @@ try {
 
 	// The dialog of an actionable item: only what works without a profile, bot or checkout
 	await ev(`window.open = () => null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } }); openDetail("mine/other.lib.pr-5");`);
+	ok("a route that names a review thread opens GitHub at that thread", await ev(`return (() => {
+		const d = { url: "https://github.com/other/lib/pull/5", kind: "pr", threads: [{ id: "PRRT_a", url: "https://github.com/other/lib/pull/5#discussion_r1" }, { id: "PRRT_b", url: "https://evil.example/x" }] };
+		const to = (params, type = "open") => routeTarget(d, { type, params }, "", "", null);
+		return to({ threadId: "PRRT_a" }) === d.threads[0].url && to({ threadId: "PRRT_a" }, "reply") === d.threads[0].url && to({}) === d.url && to({ threadId: "PRRT_b" }) === d.url && to({ threadId: "PRRT_x" }) === d.url;
+	})()`));
 	await until(`document.getElementById("detail").open`);
 	ok("the dialog's top bar shows the full ref", await until(`document.querySelector("#d-ref .ref")?.textContent === "other/lib#5"`));
 	ok("a PR that is not yours has Focus, and its tip says the session pushes nothing", await ev(`const b = document.querySelector('#d-foot [aria-label="Focus"]'); return b.hidden === false && /pushes nothing/.test(b.title);`));

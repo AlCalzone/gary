@@ -281,6 +281,10 @@ export function validateItem(id, doc, { mode, profile, repos: repoList, fix = nu
 			err("route-unavailable", `${where}: ${route.type} needs a bot account or allowOwnTokenPushes in this setup`);
 		}
 
+		if (params.threadId !== undefined) {
+			if (!["open", "reply"].includes(route.type) || route.as !== "me") err("route-thread", `${where}: params.threadId is for an open or reply route as "me"`);
+			else if (!(Array.isArray(item.threads) ? item.threads : []).some((t) => isObject(t) && t.id === params.threadId)) err("route-thread", `${where}: params.threadId must be the id of an entry in threads`);
+		}
 		if (params.alsoLabel !== undefined) checkAlsoLabel(route, params.alsoLabel, profile, where, err);
 		if (params.alsoAnswer !== undefined) checkAlsoAnswer(item, route, params.alsoAnswer, where, err);
 
@@ -384,8 +388,8 @@ export function validateItem(id, doc, { mode, profile, repos: repoList, fix = nu
 				if (!CHORE_ACTIONS.has(params.action)) err("chore-action", `${where}: a chore cannot run "${params.action}"`);
 				break;
 			case "open":
-				if ((typeof route.text === "string" && route.text.trim()) || Object.keys(params).length) {
-					err("open-route", `${where}: an open route has no text and no params`);
+				if ((typeof route.text === "string" && route.text.trim()) || Object.keys(params).some((k) => k !== "threadId")) {
+					err("open-route", `${where}: an open route has no text and no params other than threadId`);
 				}
 				break;
 		}
