@@ -36,17 +36,21 @@
     ok("design decision: a contributor's PR that waits on us is Decide in Afterwards", rowsOf("after").includes("pr-1921") && document.querySelector('.row[data-id="pr-1921"] .cat').textContent === "Decide");
     ok("design decision: without anyone waiting it goes to When you have time", rowsOf("later").includes("pr-1922"));
 
-    // Ranking: finished work the maintainer asked for, then due items, then outside contributors, then the lowest effort
+    // Ranking: due items, then finished work the maintainer asked for, then outside contributors, then the lowest effort
     const sha = "c".repeat(40);
     items([it(1931, { effortMinutes: 5 }), it(1932, { effortMinutes: 30, category: "land", authorType: "maintainer", author: "octocat" }), it(1933, { effortMinutes: 60, category: "act", dueAt: day19(4), dueSource: "milestone 2026.12" }),
       it(1934, { effortMinutes: 10 }), ["pr-1935", { ...it(1935)[1], kind: "pr", url: base19 + "/pull/1935", authorType: "bot", author: "widgets-bot", category: "land", effortMinutes: 30, reviewedSha: sha, pushed: { action: "take_over", sha, at: iso(5000) }, routes: [{ id: "r1", type: "merge", as: "me", title: "Merge", recommended: true }] }]]);
     await wait(10); await openGroups();
-    ok("ranking: finished asked-for work, then due, then contributors by effort, then the maintainer's own: " + rowsOf("after").join(), rowsOf("after").join() === "pr-1935,issue-1933,issue-1931,issue-1934,issue-1932");
+    ok("ranking: due, then finished asked-for work, then contributors without a live wait by effort, then the maintainer's own: " + rowsOf("after").join(), rowsOf("after").join() === "issue-1933,pr-1935,issue-1931,issue-1934,issue-1932");
 
     items([it(1961, { waitingOn: "us", waitingDays: 490, effortMinutes: 5 }), it(1962, { waitingOn: "us", waitingDays: 4, effortMinutes: 10, priority: 12 }), it(1963, { waitingOn: "them", effortMinutes: 5, priority: 2 }), it(1964, { waitingOn: "us", waitingDays: 14, effortMinutes: 5, priority: 9 }),
       it(1965, { authorType: "bot", author: "widgets-bot", waitingOn: "us", waitingDays: 1, category: "land", effortMinutes: 5 })]);
     await wait(10); await openGroups();
     ok("ranking: a contributor who waits for at most activeMaxWaitDays comes before older waits, whatever the effort: " + rowsOf("after").join(), rowsOf("after").join() === "issue-1964,issue-1962,issue-1961,issue-1963,issue-1965");
+    items([it(1971, { waitingOn: "us", waitingDays: 14, effortMinutes: 30 }), it(1972, { waitingOn: "us", waitingDays: 15, effortMinutes: 5 }), it(1973, { waitingOn: "us", waitingDays: 1, effortMinutes: 60, category: "act", dueAt: day19(4), dueSource: "milestone 2026.12" }),
+      it(1974, { authorType: "bot", author: "widgets-bot", category: "land", effortMinutes: 5, reviewedSha: sha, pushed: { action: "take_over", sha, at: iso(5000) } })]);
+    await wait(10); await openGroups();
+    ok("ranking: a contributor with a live wait comes after a due item, and before finished asked-for work: " + rowsOf("after").join(), rowsOf("after").join() === "issue-1973,issue-1971,issue-1974,issue-1972");
     items([it(1966, { category: "fyi", waitingOn: "us", effortMinutes: 1 }), it(1967, { waitingOn: "us", waitingDays: 4, effortMinutes: 2 })]);
     await wait(10); await openGroups();
     ok("ranking: news by a contributor comes after a contributor who waits: " + rowsOf("quick").join(), rowsOf("quick").join() === "issue-1967,issue-1966");

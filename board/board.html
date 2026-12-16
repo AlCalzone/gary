@@ -1795,17 +1795,20 @@ function askedWorkDone(id, d) {
   return !!(d.pushed && typeof d.pushed === "object" && str(d.pushed.sha) && d.pushed.sha === d.reviewedSha);
 }
 
-// Outside contributors and reporters who wait now, then the other ones, then everyone else. Nobody waits on news
-function outsideRank(d) {
-  if (authorTypeOf(d) !== "contributor" || categoryIdOf(d) === "fyi") return 2;
-  return waitIsLive(d) ? 0 : 1;
+// Outside contributors and reporters who wait now, then finished work the maintainer asked for, then the other outside items, then everyone else.
+// Nobody waits on news
+function waitRank(id, d) {
+  const outside = authorTypeOf(d) === "contributor" && categoryIdOf(d) !== "fyi";
+  if (outside && waitIsLive(d)) return 0;
+  if (askedWorkDone(id, d)) return 1;
+  return outside ? 2 : 3;
 }
 
-// Finished work the maintainer asked for, then due items by due date, then outside contributors and reporters with the live waits first, then the lowest effort
+// Due items by due date, then by waitRank, then the lowest effort
 function compareItems(a, b) {
   const keys = (r) => {
     const due = dueDays(r.data);
-    return [askedWorkDone(r.id, r.data) ? 0 : 1, due == null ? Infinity : due, outsideRank(r.data), effortOf(r.data) || Infinity];
+    return [due == null ? Infinity : due, waitRank(r.id, r.data), effortOf(r.data) || Infinity];
   };
   const ka = keys(a);
   const kb = keys(b);
