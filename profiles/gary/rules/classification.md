@@ -45,5 +45,3 @@ Such an item never gets a recommended Accept. Its recommended route is the Decli
 ## Category and effort
 
 - An issue with the three cards is `decide`. Its effort is the maintainer's time to decide: 1 for a clear bug with a small fix, 5 when the decision needs thought, 15 when it needs a design.
-- A fix PR that waits for the maintainer's review follows the core rules for AI-written PRs.
-- A contributor's PR follows the core rules.
