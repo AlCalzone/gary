@@ -103,7 +103,7 @@ Focus works on one item 1 on 1 with an agent. The button sits in the footer of e
 
 1. The master session looks for a session that already works on the item, like the one with its PR branch checked out. Otherwise it starts a new one in a new worktree.
 2. The session reads Gary's analysis, posts a short summary and waits for you.
-3. When you tell the session you are done, it sends Gary a summary. Gary analyzes the item again with it.
+3. When you tell the session you are done, it sends Gary a summary. Gary analyzes the item again with it. In T3 Code the session also settles its thread.
 
 The session follows Gary's rules. It acts as the bot and drafts text in your name for you to post. It never merges. It posts under your account only when you tell it to.
 

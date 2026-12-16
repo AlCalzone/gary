@@ -53,6 +53,8 @@ check("a field the entry has none of is removed", !("ciOptionalFailing" in item)
 check("the doc's own fields stay", item.state === doc.state && item.priority === 2 && item.routes.length === 1, item);
 check("a replace with --entry sets reviewedAt to now", Date.now() - Date.parse(item.reviewedAt) < 60000, item.reviewedAt);
 
+check("the reporter of an escalated issue is a field of the entry", entryFields({ kind: "issue", reportedBy: "hubot" }).reportedBy === "hubot" && entryFields({ kind: "issue" }).reportedBy === null);
+
 // An entry written before the stored form, or by hand
 const raw = file("raw-entry.json", { ...pr12, mergeable: "CONFLICTING", reviewDecision: "REVIEW_REQUIRED" });
 r = gary("put", "items", "pr-12", file("doc.json", doc), "--entry", raw);

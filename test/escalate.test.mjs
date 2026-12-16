@@ -80,7 +80,7 @@ writeItems(widgets.home, { "disc-34": { ...disc(34), dueAt: "2026-01-01", dueSou
 writeFileSync(join(widgets.home, "state", "snapshot.json"), JSON.stringify({ items: {
 	"disc-35": { kind: "discussion", number: 35, category: "Ideas" },
 	"disc-34": { kind: "discussion", number: 34 },
-	"issue-21": { kind: "issue", number: 21, dueAt: "2026-11-24", dueSource: "milestone 2026.12", series: { id: "issue-20", title: "Feature", position: 2, size: 3 }, waitingOn: "us" },
+	"issue-21": { kind: "issue", number: 21, dueAt: "2026-11-24", dueSource: "milestone 2026.12", series: { id: "issue-20", title: "Feature", position: 2, size: 3 }, waitingOn: "us", reportedBy: "hubot" },
 } }));
 const stub = join(dryDir, "stub.json");
 writeFileSync(stub, JSON.stringify({
@@ -101,6 +101,7 @@ try {
 	t.check("an old item's discussion category is served as discussionCategory, next to its board category", d31.discussionCategory === "Feature Requests" && d31.category === "land" && d31.section === undefined, d31);
 	const i21 = stateItems.find((i) => i.id === "issue-21");
 	t.check("the due date, the series and who we wait on come from the snapshot", i21.dueAt === "2026-11-24" && i21.dueSource === "milestone 2026.12" && i21.series?.position === 2 && i21.waitingOn === "us", i21);
+	t.check("the reporter of an escalated issue comes from the snapshot", i21.reportedBy === "hubot", i21.reportedBy);
 	const d34 = stateItems.find((i) => i.id === "disc-34");
 	t.check("a due date the snapshot no longer has is not served", d34.dueAt === undefined && d34.dueSource === undefined, d34);
 	t.check("a missing category comes from the snapshot", stateItems.find((i) => i.id === "disc-35").discussionCategory === "Ideas");

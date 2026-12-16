@@ -134,6 +134,7 @@ export function validateItem(id, doc, { mode, profile, repos: repoList, fix = nu
 	else if (!repos.some((r) => r.toLowerCase() === item.repo.toLowerCase())) err("repo", `${item.repo} is not a repository of this instance (${repos.join(", ")})`);
 	for (const key of ["title", "url", "author", "state"]) if (!isString(item[key])) err(`missing-${key}`, `${key} is required`);
 	if (!AUTHOR_TYPES.includes(item.authorType)) err("authorType", `authorType must be one of ${AUTHOR_TYPES.join(", ")}`);
+	if (item.reportedBy != null && !(item.kind === "issue" && /^[A-Za-z\d][A-Za-z\d-]*$/.test(item.reportedBy))) err("reportedBy", "reportedBy is a GitHub login on an issue, copied from the snapshot entry");
 	const categories = categoriesFor(kind);
 	if (item.section !== undefined) err("section", `section ${JSON.stringify(item.section)} is unknown. Items carry category: ${CATEGORIES.join(", ")}`);
 	else if (!categories.includes(item.category)) err("category", `category must be one of ${categories.join(", ")}${item.category === undefined ? "" : `, not ${JSON.stringify(item.category)}`}${item.category === FYI ? ". Only a contributions instance has fyi items" : ""}`);

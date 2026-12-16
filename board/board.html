@@ -1645,12 +1645,11 @@ function isHiddenItem(d) {
 function matchesFilters(d) {
   const f = state.filters;
   if (!f.kinds.includes(str(d.kind))) return false;
-  const at = AUTHOR_TYPES.includes(d.authorType) ? d.authorType : "contributor";
-  if (!f.authors.includes(at)) return false;
+  if (!f.authors.includes(authorTypeOf(d))) return false;
   const q = f.text.trim().toLowerCase();
   if (q) {
     const labels = Array.isArray(d.labels) ? d.labels.map(str).join(" ") : "";
-    const hay = [str(d.title), str(d.author), "#" + str(d.number), str(d.number), labels, discussionCategory(d), str(d.state)]
+    const hay = [str(d.title), str(d.author), str(d.reportedBy), "#" + str(d.number), str(d.number), labels, discussionCategory(d), str(d.state)]
       .join(" ").toLowerCase();
     if (!hay.includes(q)) return false;
   }
@@ -2333,7 +2332,9 @@ function sameDeps(a, b) {
   return a && a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
+// An issue created from a contributor's discussion is the contributor's, whoever created it
 function authorTypeOf(d) {
+  if (str(d.reportedBy)) return "contributor";
   return AUTHOR_TYPES.includes(d.authorType) ? d.authorType : "contributor";
 }
 
@@ -2804,9 +2805,10 @@ function avatarEl(login, url) {
 }
 
 function authorEl(d, cls, withType = true) {
-  const login = str(d.author);
+  const reporter = str(d.reportedBy);
+  const login = reporter || str(d.author);
   const type = authorBadge(d);
-  return h("span", { class: cls, title: login + (type ? ", " + type[1].toLowerCase() : "") },
+  return h("span", { class: cls, title: login + (reporter ? ", reported it in a discussion. Issue created by " + str(d.author) : type ? ", " + type[1].toLowerCase() : "") },
     avatarEl(login),
     login ? h("span", { class: "a-name", text: login }) : null,
     withType && type ? icon(type[0], type[1], "muted") : null);

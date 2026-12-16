@@ -24,7 +24,7 @@ import { recordSignal, setExitReason } from "./lib/health.mjs";
 
 // `FOCUS_FACT_FIELDS` names what a write may change on an item in focus: the facts from GitHub, the rank and the maintainer's fields
 export const FOCUS_FACT_FIELDS = [
-	"repo", "kind", "number", "title", "url", "author", "authorType", "labels", "isDraft", "ci", "ciOptionalFailing", "updatedAt", "mergeable", "reviewDecision", "isAnswered",
+	"repo", "kind", "number", "title", "url", "author", "authorType", "reportedBy", "labels", "isDraft", "ci", "ciOptionalFailing", "updatedAt", "mergeable", "reviewDecision", "isAnswered",
 	"discussionCategory", "openThreads", "reviews", "lastEventUrl", "waitingOn", "dueAt", "dueSource", "series", "priority", "hidden", "snoozedUntil", "handled",
 ];
 
@@ -35,7 +35,7 @@ export const FOCUS_FACT_FIELDS = [
 export function entryFields(entry) {
 	const facts = entry.facts ?? {};
 	const patch = {
-		repo: entry.repo, kind: entry.kind, number: entry.number, title: entry.title, url: entry.url, author: entry.author, authorType: entry.authorType,
+		repo: entry.repo, kind: entry.kind, number: entry.number, title: entry.title, url: entry.url, author: entry.author, authorType: entry.authorType, reportedBy: entry.reportedBy ?? null,
 		labels: entry.labels ?? [], updatedAt: entry.updatedAt,
 		lastEventUrl: facts.lastEventUrl ?? null, waitingOn: facts.waitingOn ?? null,
 		dueAt: facts.dueAt ?? null, dueSource: facts.dueAt ? facts.dueSource ?? null : null, series: facts.series ?? null,

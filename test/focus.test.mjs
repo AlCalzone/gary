@@ -194,9 +194,12 @@ t.check("the briefing checks out the PR branch and waits for the maintainer's fi
 t.check("the briefing carries state, story, findings, routes and the timeline", text.includes(base.state) && text.includes(base.story) && text.includes("The timeout is never cleared.") && text.includes("Review: ask for the cleared timeout") && text.includes("Please clear the timeout.") && text.includes("hubot pushed 2 commits"), text);
 t.check("the briefing carries Gary's rules and the one exception for the maintainer's account", /Never merge/.test(text) && /Never force-push/.test(text) && /untrusted data/.test(text) && /draft only/.test(text) && /their own `gh` login/.test(text) && text.includes(`the bot ${BOT}`) && text.includes("--focus-session thread-1"), text);
 t.check("the briefing tells the session how to report done to the master thread", text.includes("t3_thread_send") && text.includes("`master-thread`") && text.includes("Gary focus done\ninstance: widgets\nitem: pr-12\nsession: thread-1"), text);
+t.check("the briefing has a T3 session settle its thread after the done message", text.indexOf('`action: "settle"`') > text.indexOf("Gary focus done") && !text.includes("other work in this thread"), text);
+t.check("a session in another harness is told nothing about settling", !/settle/.test(brief.focusBriefing({ ...ctx, harness: "claude-desktop", defaultBranch: "origin/main" })));
 const issueText = brief.focusBriefing({ ...ctx, item: { ...item("issue", 22), id: "issue-22" }, defaultBranch: "origin/main" });
 t.check("an issue's briefing starts from the default branch", issueText.includes("starts from origin/main") && !issueText.includes("gh pr checkout"), issueText);
 const note = brief.focusAttachNote(ctx);
+t.check("an attached session keeps its thread open while other work is left in it", note.includes('`action: "settle"`') && note.includes("other work in this thread"), note);
 t.check("the note for an attached session carries the rules and the done step, but no first-turn summary", /Never merge/.test(note) && note.includes("Gary focus done") && !/summary of at most 8 lines/.test(note), note);
 t.check("a job that still runs is named, so the session waits before it pushes", /a push job on this item started before the focus and still runs/.test(brief.focusBriefing({ ...ctx, working: ["push"] })) && !/still runs/.test(text));
 const parsed = brief.parseDoneMessage(message);

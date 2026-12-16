@@ -29,6 +29,14 @@ const regexOf = (pattern) => {
 	return compiled.get(pattern);
 };
 
+// The head GitHub writes into an issue created from a discussion. An escalation workflow may write the login with an `@`
+const FROM_DISCUSSION = /^### Discussed in https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/discussions\/\d+\s+<div type=['"]discussions-op-text['"]>\s+<sup>Originally posted by \*\*@?([A-Za-z\d][A-Za-z\d-]{0,38})\*\*/;
+
+/** The login that opened the discussion an issue was created from, or null for any other body. */
+export function discussionAuthor(body) {
+	return FROM_DISCUSSION.exec((body ?? "").trimStart().slice(0, AUTOMATED_TEXT_LIMIT))?.[1] ?? null;
+}
+
 /** Whether a comment body matches one of the profile's `automatedComments` patterns. Profile validation compiled them already. */
 export function isAutomated(body, patterns = []) {
 	const text = (body ?? "").trimStart().slice(0, AUTOMATED_TEXT_LIMIT);

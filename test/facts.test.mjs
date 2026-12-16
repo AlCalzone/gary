@@ -106,6 +106,14 @@ t.check("the snapshot entry's facts name its sensitive files", Array.isArray(pr1
 t.check("PR facts come from the entry", pr12.facts?.touchesSensitive === true && pr12.facts.openThreadCount === 3 && pr12.facts.dependencyOnly === false && JSON.stringify(pr12.facts.approvedBy) === `["${ME}"]`, pr12.facts);
 const issue = item("issue", "23");
 t.check("the bot's log feedback does not count as our turn", issue.facts?.lastSpeaker === "them" && issue.facts.waitingOn === "us" && issue.facts.timeline.at(-1).side === "automated" && issue.facts.authorIsUs === false, issue.facts);
+const escalatedBody = (by) => `### Discussed in https://github.com/acme/widgets/discussions/35\n\n<div type='discussions-op-text'>\n\n<sup>Originally posted by **${by}** December 16, 2026</sup>\n\nThe LED stays red</div>`;
+const reporterWith = (author, body) => {
+	const path = join(T, "reporter.json");
+	writeFileSync(path, JSON.stringify({ "issue-23": { author: { login: author, __typename: "User" }, body } }));
+	return JSON.parse(spawnSync(process.execPath, [GARY, "item", "issue", "23"], { env: { ...env, FAKE_GH_OVERRIDES: path }, encoding: "utf8" }).stdout).reportedBy;
+};
+t.check("an issue the bot or a maintainer created from a discussion names its reporter", reporterWith(BOT, escalatedBody("@hubot")) === "hubot" && reporterWith(ME, escalatedBody("hubot")) === "hubot");
+t.check("no reporter for a maintainer's discussion, an outside author or a quote further down", reporterWith(BOT, escalatedBody(`@${ME}`)) === undefined && reporterWith("jane", escalatedBody("@hubot")) === undefined && reporterWith(BOT, `See below\n\n${escalatedBody("@hubot")}`) === undefined);
 t.check("issue facts are there", issue.facts?.hasClosingPr === false && item("issue", "22").facts?.hasClosingPr === true);
 t.check("lastEventUrl points at the newest comment, also an automated one", issue.facts?.lastEventUrl === "https://github.com/acme/widgets/issues/23#issuecomment-333", issue.facts?.lastEventUrl);
 t.check("lastEventUrl of a PR can be a review", pr12.facts?.lastEventUrl === "https://github.com/acme/widgets/pull/12#pullrequestreview-2", pr12.facts?.lastEventUrl);

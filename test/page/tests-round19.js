@@ -55,6 +55,12 @@
     await wait(10); await openGroups();
     ok("ranking: news by a contributor comes after a contributor who waits: " + rowsOf("quick").join(), rowsOf("quick").join() === "issue-1967,issue-1966");
 
+    const escalated = { authorType: "bot", author: "widgets-bot", category: "decide", waitingOn: "them", effortMinutes: 2 };
+    items([it(1976, { ...escalated, effortMinutes: 1 }), it(1977, { ...escalated, reportedBy: "hubot" })]);
+    await wait(10); await openGroups();
+    const reporter = document.querySelector('.row[data-id="issue-1977"] .a-name');
+    ok("ranking: an issue the bot created from a contributor's discussion is the contributor's: " + rowsOf("quick").join(), rowsOf("quick").join() === "issue-1977,issue-1976" && (!reporter || reporter.textContent === "hubot"));
+
     // Series: the items sit together, in series order, at the place of the first unfinished one
     const s = (position) => ({ series: { id: "pr-1941", title: "Split the driver, part 1", position, size: 2 } });
     const pr = (n, extra) => ["pr-" + n, { ...it(n)[1], kind: "pr", url: base19 + "/pull/" + n, ...extra }];

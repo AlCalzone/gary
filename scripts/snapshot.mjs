@@ -9,7 +9,7 @@ import { ID_PATTERN, boardDir, readJson as readDoc } from "./lib/board-store.mjs
 import { allowedRepo, botLogins, reviewBotsOf, instanceName, instanceNames, isContributions, loadConfig, loadProfile, maintainerLogins, maintainerRepos, repoParts, stateDir } from "./lib/config.mjs";
 import { NODE_FIELDS, SEARCH_QUERY, contributionFacts, contributionId, contributionSearches, kindOfNode, mergeReminderDaysOf, repoCovered, scopeQualifiers } from "./lib/contributions.mjs";
 import { lastReview, maintainerJoinedAt, offerAnswer, reRequestedAt, readAutoReviews } from "./lib/auto-review.mjs";
-import { aiFacts, buildTimeline, draftWaiting, dueFacts, feedbackFacts, issueFacts, lastEventBy, oursAlone, prFacts, reviewRequestsFor, seriesOf, sizeFacts, speakerFacts, storedMergeable, storedReviewDecision } from "./lib/facts.mjs";
+import { aiFacts, buildTimeline, discussionAuthor, draftWaiting, dueFacts, feedbackFacts, issueFacts, lastEventBy, oursAlone, prFacts, reviewRequestsFor, seriesOf, sizeFacts, speakerFacts, storedMergeable, storedReviewDecision } from "./lib/facts.mjs";
 import { activityOf } from "./lib/since.mjs";
 import { recordSignal } from "./lib/health.mjs";
 import { attachChecks, ciOf, optionalFailingOf } from "./lib/ci.mjs";
@@ -487,6 +487,7 @@ function baselineEntry(item) {
 		// The board server serves these from the snapshot, so a new due date shows without a new triage
 		...(item.dueAt && { dueAt: item.dueAt, dueSource: item.dueSource }),
 		...(item.series && { series: item.series }),
+		...(item.reportedBy && { reportedBy: item.reportedBy }),
 		...(item.facts?.waitingOn && { waitingOn: item.facts.waitingOn }),
 		// The board shows a discussion's category also on items written before the routine copied it
 		...(item.kind === "discussion" && typeof item.category === "string" && { category: item.category }),
@@ -1175,9 +1176,16 @@ function closingPrs(n) {
 	return prs.length ? { closingPrs: prs } : {};
 }
 
+// Who reported an issue that a maintainer or the bot created from a discussion. Their own discussions name nobody
+function reporterOf(n, classify) {
+	const login = ["maintainer", "bot"].includes(classify(n.author)) ? discussionAuthor(n.body) : null;
+	return login && classify({ login }) === "contributor" ? { reportedBy: login } : {};
+}
+
 function toIssue(n, classify) {
 	return {
 		...common("issue", `issue-${n.number}`, n, classify),
+		...reporterOf(n, classify),
 		assignees: n.assignees.nodes.map((a) => a.login),
 		...closingPrs(n),
 	};

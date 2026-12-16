@@ -118,6 +118,7 @@ The route for PRs we would fix ourselves follows "Who may push to a PR" in `item
 ### `decide`: it needs the maintainer's judgment, and nobody waits actively
 
 - An issue or feature request that only needs the maintainer's yes or no, like "accept this API?". Put the open question in `state`. Effort 5 or more.
+- An issue with `reportedBy` was created from that contributor's discussion. Treat it as the contributor's report, whoever created it. The next rule is not for it.
 - An issue or discussion by the bot or an agent that describes doable work: one `Implement:` card (`item-doc.md`, "Delegate to an agent"). When the work is small and clear and needs no design decision, the maintainer's part is one click: effort 1 or 2, so it sits in "Quick & Easy". When it is large or needs a design decision, `state` names the open decision, like `Needs a decision whether the retry lives in the driver or in the app.`, and the effort is the maintainer's time to decide. Both tiers decide it the same way.
 - Feature requests and enhancements that need design work or a large effort. The profile may name labels for that.
 - We wait on the reporter: `facts.waitingOn` is `them`, because our last message asked them for something, or asked them to try something and report back, like upgrading, clearing a cache or testing a build. No routes, so the item stays off the board until it changes on GitHub or our request is older than `activeMaxWaitDays`. Then the recommended route is `close` with reason `not_planned` (`item-doc.md`), and the category is `land`.

@@ -71,7 +71,13 @@ function rules({ instance, item, bot, paths, focusSession, working = [], contrib
 	].filter(Boolean).join("\n");
 }
 
-function doneStep({ harness, master, instance, item, focusSession }) {
+// T3 Code settles a thread when its turn ends, so the session may call this before its last reply
+function settleStep(attached) {
+	const when = attached ? " Leave it open when the maintainer still has other work in this thread." : "";
+	return `In the same turn, once the message to the master went through, settle this thread: \`t3_thread_organize\` with \`action: "settle"\` and no \`threadId\`.${when} Never settle it before the maintainer said they are done.`;
+}
+
+function doneStep({ harness, master, instance, item, focusSession, attached = false }) {
 	const message = [DONE_MARK, `instance: ${instance}`, `item: ${item.id}`, `session: ${focusSession}`, "summary:", "<your closing summary>"].join("\n");
 	const send = harness === "t3code" && master
 		? `send it with \`t3_thread_send\` to the Gary master thread \`${master}\`, mode "queue", as this message:`
@@ -82,7 +88,8 @@ function doneStep({ harness, master, instance, item, focusSession }) {
 		message,
 		"",
 		"Then tell the maintainer that Gary takes the item back. Do nothing more on GitHub for this item after that.",
-	].join("\n");
+		harness === "t3code" ? settleStep(attached) : null,
+	].filter((l) => l !== null).join("\n");
 }
 
 /**
@@ -128,7 +135,7 @@ export function focusAttachNote({ instance, item, harness, master, bot, paths, f
 		"",
 		rules({ instance, item, bot, paths, focusSession, working, contributions, discuss }),
 		"",
-		doneStep({ harness, master, instance, item, focusSession }),
+		doneStep({ harness, master, instance, item, focusSession, attached: true }),
 	].join("\n");
 }
 

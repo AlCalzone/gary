@@ -1152,7 +1152,7 @@ export async function startBoardServer({
 			const entry = fixSources.snapshot[id];
 			if (!entry) return data;
 			const next = { ...data };
-			for (const key of ["dueAt", "dueSource", "series", "waitingOn"]) {
+			for (const key of ["dueAt", "dueSource", "series", "reportedBy", "waitingOn"]) {
 				if (entry[key] !== undefined && entry[key] !== null) next[key] = entry[key];
 				else if (key !== "waitingOn") delete next[key];
 			}
