@@ -37,7 +37,7 @@ const isString = (v) => typeof v === "string" && v.trim().length > 0;
 const CONTRIBUTION_ROUTES = ["reply", "review", "close", "open"];
 // Fields that come from a profile, a bot, a checkout or an agent job, none of which a contributions instance has.
 // `pushed` is allowed there for a take-over only
-const MAINTAINER_FIELDS = ["wants", "wantsReason", "takenOver", "autofix", "fixFor", "rounds", "needsHardware"];
+const MAINTAINER_FIELDS = ["wants", "wantsReason", "takenOver", "autofix", "fixFor", "rounds", "needsHardware", "replyOwed"];
 
 // A change on the maintainer's own PR is a drive. "Open on GitHub" is no answer to a change request there
 const CHANGE_TITLE = /^\s*change\b/i;
@@ -145,6 +145,11 @@ export function validateItem(id, doc, { mode, profile, repos: repoList, fix = nu
 	if (kind !== "contributions") for (const problem of waitingDraftProblems(item, entry)) err("draft", problem);
 	for (const problem of walkthroughProblems(item)) err("walkthrough", problem);
 	if (item.needsHardware !== undefined && typeof item.needsHardware !== "boolean") err("needsHardware", "needsHardware must be true or false");
+	if (item.replyOwed !== undefined) {
+		if (typeof item.replyOwed !== "boolean") err("replyOwed", "replyOwed must be true or false");
+		else if (item.replyOwed && item.kind === "pr") err("replyOwed", "replyOwed is for issues and discussions");
+		else if (item.replyOwed && !(Array.isArray(item.routes) ? item.routes : []).some((r) => r?.type === "reply" && r.recommended === true)) err("replyOwed", "replyOwed needs a recommended reply route that gives the answer");
+	}
 	if (item.waitingOn !== undefined && !WAITING_ON.includes(item.waitingOn)) err("waitingOn", `waitingOn must be one of ${WAITING_ON.join(", ")}, copied from facts.waitingOn`);
 	checkDue(item, err);
 	checkSeries(item, err);

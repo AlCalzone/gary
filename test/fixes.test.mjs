@@ -65,6 +65,9 @@ t.check("a comment from before the fix PR keeps the item parked", parkedWith("op
 s = parkedWith("open", true, { lastThemAt: "2026-11-18T09:30:00Z" });
 t.check("a comment by the other side after the fix PR brings the item back, with its fix state", s.parked === false && s.state === "draft" && s.pr.number === 30, s);
 t.check("a fix PR without a recorded time parks until it is merged or closed", f.fixStateOf("issue-1", { ...none, snapshot: { "issue-1": { closingPrs: [closing(30, "open")], lastThemAt: "2026-11-18T09:30:00Z" } } }).parked === true);
+const owed = (state, item) => f.fixStateOf("issue-1", { ...none, records: { "issue-1": [record] }, snapshot: { "issue-1": { closingPrs: [closing(30, state)] } } }, item).parked;
+t.check("an item that owes a reply stays in the plan beside its fix PR", owed("open", { replyOwed: true }) === false && owed("open", { replyOwed: false }) === true && owed("open", {}) === true);
+t.check("a running fix parks also an item that owes a reply", f.parksItem("working", null, null, true) === true);
 t.check("a running fix parks also after a new comment", f.parksItem("working", "2026-11-18T09:00:00Z", "2026-11-18T09:30:00Z") === true);
 
 // The records of an escalated discussion move to its issue
@@ -114,6 +117,15 @@ t.check("gary fixes: GitHub's closing PR", fx["issue-22"]?.state === "open" && f
 t.check("gary fixes: a discussion found through a reference", fx["disc-35"]?.state === "open" && fx["disc-35"].pr.number === 21 && fx["disc-31"]?.state === "closed", fx);
 r = gary("fixes");
 t.check("the plain list names state and PR", /issue-23\s+draft\s+PR #19 Fix the red LED \(started by the routine/.test(r.stdout), r.stdout);
+
+// An item that owes a reply leaves the fix line
+const { validateItem } = await import("../scripts/lib/validate-item.mjs");
+const codes = (doc, number) => validateItem(`issue-${number}`, doc, { mode: "bot", profile: { repo: "acme/widgets" }, repos: ["acme/widgets"] }).errors.map((e) => e.code);
+const replyDoc = (extra) => ({ kind: "issue", repo: "acme/widgets", number: 23, title: "t", url: "https://github.com/acme/widgets/issues/23", author: "a", authorType: "contributor", category: "unblock", priority: 1, effortMinutes: 5, reviewDepth: "full", state: "s", hint: "Reply: yes", routes: [{ id: "r1", type: "reply", as: "me", title: "Reply: yes", text: "Yes, please.", recommended: true }], ...extra });
+t.check("replyOwed with a recommended reply passes", !codes(replyDoc({ replyOwed: true }), 23).includes("replyOwed"), codes(replyDoc({ replyOwed: true }), 23));
+t.check("replyOwed without a reply, on a PR or as a word is refused", [{ replyOwed: true, routes: [], hint: undefined }, { replyOwed: true, kind: "pr" }, { replyOwed: "yes" }].every((x) => codes(replyDoc(x), 23).includes("replyOwed")));
+r = gary("put", "items", "issue-23", file(replyDoc({ replyOwed: true })));
+t.check("gary fixes: an item that owes a reply is not parked by its draft fix", r.status === 0 && json(gary("fixes", "--json"))["issue-23"]?.parked === false, r.stdout);
 
 // The block on a second fix
 r = gary("put", "items", "issue-23", file(withFix("issue", 23)));

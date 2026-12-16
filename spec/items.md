@@ -15,6 +15,8 @@ Each item has exactly one `category`. It names the kind of move the maintainer m
 
 `needsHardware: true` flags an item that cannot be reproduced with the project's test setup. It is no category. The row shows a quiet `hardware` chip.
 
+`replyOwed: true` on an issue or discussion says that the thread needs an answer which its fix PR does not give. The item then stays in the day plan while the fix PR is a draft or open. It needs a recommended `reply` route. Without the flag a fix in progress takes the item out of the plan.
+
 Items written before categories carry `section`. The validator, `gary put`, the server and the page map it: `active` to `unblock`, `easy` and `almost` to `land`, `review` to `unblock` for an item with `authorType: "contributor"` and to `land` otherwise, `deferred` to `decide`, and `hardware` to `decide` with `needsHardware: true`. `gary put` writes the mapped form. The routine's rule hash changes with the rule files, so every open item is classified again once (routine skill, step 4b).
 
 ### Due dates
@@ -45,7 +47,7 @@ Within a group the page ranks: work the maintainer asked for that finished comes
 
 `gary put` and `gary validate` check an item against these rules. A broken rule refuses the write and lists every problem.
 
-- The required fields are present and every enum holds one of its values: `kind`, `number`, `title`, `url`, `author`, `authorType`, `category`, `priority`, `effortMinutes`, `reviewDepth`, `state`, and where present `ci`, `mergeable`, `reviewDecision`, `classifiedBy`, `waitingOn`, thread verdicts and finding severities. An old `section` is mapped first, see "Categories", and an unknown one is refused. `needsHardware` is true or false. `dueAt` and `dueSource` come together, an ISO date and a string of at most 200 characters. `series` is `{ id, title, position, size }` with `size` at least 2 and `position` from 1 to `size`. `repo` is present and one of the instance's repos. The id matches the opaque id pattern. An item without routes needs no `priority`, because the routine ranks only items with routes.
+- The required fields are present and every enum holds one of its values: `kind`, `number`, `title`, `url`, `author`, `authorType`, `category`, `priority`, `effortMinutes`, `reviewDepth`, `state`, and where present `ci`, `mergeable`, `reviewDecision`, `classifiedBy`, `waitingOn`, thread verdicts and finding severities. An old `section` is mapped first, see "Categories", and an unknown one is refused. `needsHardware` is true or false. `replyOwed` is true or false, and true only on an issue or discussion with a recommended `reply` route. `dueAt` and `dueSource` come together, an ISO date and a string of at most 200 characters. `series` is `{ id, title, position, size }` with `size` at least 2 and `position` from 1 to `size`. `repo` is present and one of the instance's repos. The id matches the opaque id pattern. An item without routes needs no `priority`, because the routine ranks only items with routes.
 - `priority` is a whole number from 0. An item with routes needs one, an item without routes may have none. A replace keeps the stored `priority` when the doc has none. A new item, or one that had no routes before, has none stored, and its refusal says to set `priority` in the doc.
 - 0 to 4 routes with the ids `r1` to `r4`, each id once. With routes, exactly one is `recommended`, and `hint` equals its title and has at most 60 characters. An item without routes needs no hint.
 - No routes while a thread is `unjudged`.
@@ -100,6 +102,7 @@ Every writer replaces a file atomically: it writes a temporary file in the same 
   "newsAt": "ISO",                 // contributions, fyi only: the newest relevant event its state reports
   "gotIt": { "at": "ISO" },        // contributions, the maintainer's: their last "Got it" on the board
   "needsHardware": false,          // optional: only real hardware can settle it
+  "replyOwed": true,               // optional, issues and discussions: the thread needs an answer its fix PR does not give, so the fix does not park it
   "dueAt": "2026-11-24",           // optional, from the snapshot: the due date GitHub has for the item
   "dueSource": "milestone 2026.12",   // with dueAt: where GitHub has it
   "series": { "id": "pr-511", "title": "…", "position": 2, "size": 3 },   // optional, from the snapshot, see Series

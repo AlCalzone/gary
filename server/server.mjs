@@ -1117,7 +1117,7 @@ export async function startBoardServer({
 		const fixSources = await withInstance(name, () => loadFixSources(name));
 		const autoFixes = { pending: pendingAutoFixes(fixSources), max: instance.config.maxPendingAutoFixes };
 		const fixOf = (id, data) => {
-			const fix = data.kind === "issue" || data.kind === "discussion" ? fixStateOf(id, fixSources) : null;
+			const fix = data.kind === "issue" || data.kind === "discussion" ? fixStateOf(id, fixSources, data) : null;
 			// A pending fix of the routine counts toward its limit, so the page can show "N of 10"
 			return fix && fix.startedBy === "routine" && BLOCKING_FIX_STATES.includes(fix.state) ? { ...fix, limit: autoFixes } : fix;
 		};

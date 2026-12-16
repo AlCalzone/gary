@@ -167,9 +167,9 @@ const RANK = { draft: 3, open: 3, merged: 2, closed: 1 };
 /**
  * The fix state of one issue or discussion, or null when nothing fixes it:
  * `{ state: "working" | "draft" | "open" | "merged" | "closed", pr: { number, url, title, isDraft, ci, author } | null, startedBy, since, parked }`.
- * `parked` is true while the fix keeps the item out of the day plan, see `parksItem`.
+ * `parked` is true while the fix keeps the item out of the day plan, see `parksItem`. `item` is the stored item doc, for its `replyOwed`.
  */
-export function fixStateOf(itemId, { claims, actions, records, snapshot, repo, drives = {} }) {
+export function fixStateOf(itemId, { claims, actions, records, snapshot, repo, drives = {} }, item = null) {
 	const queued = actions.map((a) => a.data).filter((a) => a.itemId === itemId && a.action === "start_fix" && a.status === "queued");
 	const claim = claims.find((c) => c.itemId === itemId);
 	if (queued.length || claim) {
@@ -202,7 +202,7 @@ export function fixStateOf(itemId, { claims, actions, records, snapshot, repo, d
 		pr: { number: best.number, url: best.url ?? `https://github.com/${repo}/pull/${best.number}`, title: best.title ?? null, isDraft: best.isDraft ?? best.state === "draft", ci: best.ci ?? null, author: best.author ?? null },
 		startedBy: best.startedBy ?? "other",
 		since: best.since ?? null,
-		parked: parksItem(best.state, best.since, entry?.lastThemAt),
+		parked: parksItem(best.state, best.since, entry?.lastThemAt, item?.replyOwed === true),
 		...(reviewStage(drives[prItemId(best.number)]) && { review: reviewStage(drives[prItemId(best.number)]) }),
 	};
 }
@@ -242,10 +242,12 @@ export function pendingAutoFixes(sources) {
  * Whether a fix in `state` keeps its issue or discussion out of the day plan. The fix PR's own item carries the work
  * while the PR is a draft or open. The item returns when the other side wrote after the fix PR was recorded.
  * A fix PR without a recorded time keeps the item out until the PR is merged or closed.
+ * An item with `replyOwed` stays in the plan beside its fix PR, because the PR does not answer the thread.
  */
-export function parksItem(state, since, lastThemAt) {
+export function parksItem(state, since, lastThemAt, replyOwed = false) {
 	if (!BLOCKING_FIX_STATES.includes(state)) return false;
 	if (state === "working") return true;
+	if (replyOwed) return false;
 	return !(Date.parse(lastThemAt ?? "") > Date.parse(since ?? ""));
 }
 
@@ -266,19 +268,23 @@ export async function fixStates(instance = instanceName()) {
 		if (e.code !== "ENOENT") throw e;
 	}
 	const ids = new Set(Object.keys(sources.records));
+	const items = new Map();
 	// An escalated discussion stays listed with the fix PRs that moved to its issue
 	for (const r of Object.values(sources.records).flat()) if (r?.from) ids.add(r.from);
 	for (const n of names) {
 		const id = n.slice(0, -5);
 		const item = await readJson(join(boardDir(instance), "items", n));
-		if (item && (item.kind === "issue" || item.kind === "discussion")) ids.add(id);
+		if (item && (item.kind === "issue" || item.kind === "discussion")) {
+			ids.add(id);
+			items.set(id, item);
+		}
 	}
 	for (const [id, e] of Object.entries(sources.snapshot)) if (e?.closingPrs || e?.referencingPrs) ids.add(id);
 	for (const c of sources.claims) ids.add(c.itemId);
 	for (const { data: a } of sources.actions) if (a.action === "start_fix" && a.status === "queued" && typeof a.itemId === "string") ids.add(a.itemId);
 	const out = {};
 	for (const id of [...ids].sort()) {
-		const fix = fixStateOf(id, sources);
+		const fix = fixStateOf(id, sources, items.get(id));
 		if (fix) out[id] = fix;
 	}
 	return out;

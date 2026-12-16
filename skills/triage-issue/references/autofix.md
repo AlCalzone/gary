@@ -104,6 +104,8 @@ It answers one JSON object.
 
 ## 6. Return
 
+First compare the thread with the PR. Does the reporter still wait for something the PR does not give: a second problem it leaves open, a question, an opinion on their own approach or PR? An automated comment in the thread is no answer. When something is left, the item needs a reply beside the fix: keep or write the recommended `reply` route with that answer, set `replyOwed: true`, and set `hint`, `category`, `effortMinutes` and `state` for the reply ("Fixes in progress" in the classification file). The bullets on `category`, `state` and `routes` below then do not apply.
+
 Return the issue's item doc as one JSON object and nothing else:
 
 - `category`: `land`, because reading the draft PR is the maintainer's step that finishes it.
