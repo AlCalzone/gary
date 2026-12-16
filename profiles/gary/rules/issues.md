@@ -34,7 +34,7 @@ A feature that needs more GitHub access than Gary asks for today is no finding a
 
 The fix agent follows the core fix rules and these:
 
-- Setup in a new worktree: `npm install`. All tests: `npm test`. The page tests: `npm run test:page`. Both must pass before the PR is ready.
+- Setup in a new worktree: `npm ci`. All tests: `npm test`. The page tests: `npm run test:page`. Both must pass before the PR is ready.
 - A bug fix starts with a failing test. A feature gets tests for its rules.
 - A change in behavior updates `SPEC.md` or `spec/` and the page in `docs/` in the same PR. Docs follow the writing rules the maintainer's `personal.md` names.
 - Core stays neutral: no repo name, login, label or machine path. Examples use `acme/widgets` and `octocat`.
