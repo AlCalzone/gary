@@ -514,7 +514,7 @@ The risks that remain:
 
 One page serves every instance. `GET /api/state` returns `{ board, items, proposals }`:
 
-- `board`: `{ me: { login, avatarUrl }, dryRun, instances: [ { name, title, kind, repos, repoUrl, bot, accountMode, paused, relatedRepos, botCommands, escalateAs, reviewBots } ] }`. `title` is the profile's `name`, `bot` is `{ login, avatarUrl }` or `null`. `reviewBots` holds the keys of the review bots the instance asks, like `["copilot", "octobot"]`, and the drive card names them. The page takes links, avatars, bot names, bot commands and new-issue URLs from the item's own instance entry, never from one global repo.
+- `board`: `{ me: { login, avatarUrl }, dryRun, instances: [ { name, title, kind, repos, repoUrl, bot, accountMode, paused, relatedRepos, botCommands, escalateAs, activeMaxWaitDays, reviewBots } ] }`. `title` is the profile's `name`, `bot` is `{ login, avatarUrl }` or `null`. `reviewBots` holds the keys of the review bots the instance asks, like `["copilot", "octobot"]`, and the drive card names them. The page takes links, avatars, bot names, bot commands and new-issue URLs from the item's own instance entry, never from one global repo.
 - `items[]`: each with `instance`, `id`, `ref` (`owner/name#number`), `repo` and the stored fields, plus `working`, `fix` and `origin` when there are any. A PR whose snapshot entry has `sensitiveFiles` carries `sensitive: { files, total }`, with the first 5 paths and their full count, plus `ours: true` when the entry has `sensitiveOurs`. A discussion without a stored `category` gets the one from the snapshot. An item with a local review record carries `localReview`, see "Local review". Routes carry `actor`, `draftHash`, `done` and `refused`, and `labelDone` or `answerDone` when a second button ran.
 - `proposals[]`: the open proposals, each with `instance`.
 
@@ -1688,7 +1688,7 @@ All existing endpoints stay, with the instance added:
 
 - `GET /api/health` → `{ ok, name: "gary", instances: ["…"] }`.
 - `GET /api/state` → `{ board, items, proposals }`.
-  - `board`: `{ me: { login, avatarUrl }, dryRun, instances: [ { name, title, kind, repos: ["owner/name"], repoUrl, bot: { login, avatarUrl } | null, accountMode, paused, relatedRepos, botCommands, escalateAs, reviewBots } ] }`. `title` is the profile's `name`. `reviewBots` holds the keys of the review bots the instance asks.
+  - `board`: `{ me: { login, avatarUrl }, dryRun, instances: [ { name, title, kind, repos: ["owner/name"], repoUrl, bot: { login, avatarUrl } | null, accountMode, paused, relatedRepos, botCommands, escalateAs, activeMaxWaitDays, reviewBots } ] }`. `title` is the profile's `name`. `reviewBots` holds the keys of the review bots the instance asks.
   - `items[]`: each with `instance`, `id`, `ref`, `repo` and the stored fields. Routes carry `actor`, `draftHash`, `done`, `refused` as today.
   - `proposals[]`: each with `instance`.
 - `POST /api/action`: the body gains `instance`. Route clicks: `{ instance, itemId, routeId, text, draftHash, force, input }`. Board actions likewise (`dismiss_route`, `accept_proposal`, `dismiss_proposal` with `{ instance, proposalId, … }`).

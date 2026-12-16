@@ -1324,6 +1324,7 @@ const GROUPS = [
 // An item this quick is in "Quick & Easy" whatever its category, and so is an Act item due within this many days
 const QUICK_EFFORT_MAX = 2;
 const DUE_SOON_DAYS = 2;
+const DEFAULT_LIVE_WAIT_DAYS = 14;
 // The agent jobs the maintainer asks for. One that finished comes back first in its group
 const ASKED_JOBS = new Set(["take_over", "revise", "address_review", "drive", "format", "start_fix"]);
 const REVEAL_STEP = 10;
@@ -1685,6 +1686,12 @@ function outsideWaits(d) {
   return d.waitingOn ? d.waitingOn === "us" : waitingOf(d) != null;
 }
 
+// Someone outside our side waits, and not for longer than the instance's activeMaxWaitDays. A wait without a known length counts as live
+function waitIsLive(d) {
+  const days = waitingOf(d);
+  return outsideWaits(d) && (days == null || days <= (instOf(d)?.activeMaxWaitDays ?? DEFAULT_LIVE_WAIT_DAYS));
+}
+
 function effortOf(d) {
   return Number.isFinite(d.effortMinutes) && d.effortMinutes > 0 ? d.effortMinutes : null;
 }
@@ -1788,11 +1795,17 @@ function askedWorkDone(id, d) {
   return !!(d.pushed && typeof d.pushed === "object" && str(d.pushed.sha) && d.pushed.sha === d.reviewedSha);
 }
 
-// Finished work the maintainer asked for, then due items by due date, then outside contributors and reporters, then the lowest effort
+// Outside contributors and reporters who wait now, then the other ones, then everyone else. Nobody waits on news
+function outsideRank(d) {
+  if (authorTypeOf(d) !== "contributor" || categoryIdOf(d) === "fyi") return 2;
+  return waitIsLive(d) ? 0 : 1;
+}
+
+// Finished work the maintainer asked for, then due items by due date, then outside contributors and reporters with the live waits first, then the lowest effort
 function compareItems(a, b) {
   const keys = (r) => {
     const due = dueDays(r.data);
-    return [askedWorkDone(r.id, r.data) ? 0 : 1, due == null ? Infinity : due, authorTypeOf(r.data) === "contributor" ? 0 : 1, effortOf(r.data) || Infinity];
+    return [askedWorkDone(r.id, r.data) ? 0 : 1, due == null ? Infinity : due, outsideRank(r.data), effortOf(r.data) || Infinity];
   };
   const ka = keys(a);
   const kb = keys(b);

@@ -91,9 +91,9 @@ A suggestion to close is not a solution. A feature request you would decline, a 
 Your estimate of how long the maintainer needs to read up and decide, in minutes. Use one of 1, 2, 5, 10, 15, 30, 60, 120. It covers the maintainer's reading and thinking, and excludes any implementation work.
 
 - 1: click merge on an approved PR with passing CI, close a clear duplicate.
-- 2: send a suggested reply that needs no checking.
-- 5: skim a small diff, confirm a short review, answer a yes or no question.
-- 10 to 15: read a code change of up to about 200 lines, or decide an API question with one tradeoff.
+- 2: send a suggested reply that needs no checking, or confirm a reviewed small PR with one clear next step, like a take-over that adds a missing test.
+- 5: skim a diff of up to about 100 lines, confirm a review with a point to weigh, answer a yes or no question.
+- 10 to 15: read a code change of about 100 to 200 lines, or decide an API question with one tradeoff.
 - 30: a larger code change, a log-based diagnosis the maintainer will want to verify.
 - 60: a new subsystem, a design discussion, a change of about 800 to 1500 lines.
 - 120: a change above about 1500 lines that the maintainer has to read themself.

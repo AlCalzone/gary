@@ -45,6 +45,17 @@ Check the rules top to bottom. The first match wins. The category values are the
 
 The effort decides how soon the maintainer gets to it. `effortMinutes` of 1 or 2 puts an item into "Quick & Easy", whatever its category. That means the decision is obvious and the expected change is small: a reorder, a missing field, a typo-level fix, one or two `valid` review comments with clear fixes. That holds for `take_over`, `revise`, `address_review` and `drive` too. When the maintainer has to think about whether to act or about the content, `effortMinutes` is 5 or more: a behavior change, several threads with mixed verdicts, a verdict that needs the maintainer's domain check, a decision on an open question.
 
+The same move gets the same effort whoever opened the item. A contributor's PR after a full review has an effort of 2 when all of this holds:
+
+- `facts.changedLines` is at most 50, and the PR is not AI-written. For an AI-written PR the table in `item-doc.md` sets the effort.
+- It touches no path in `sensitivePaths`.
+- One click settles it: `merge`, an approval, `take_over`, `format`, or a `request_changes` whose points each have one clear fix.
+- Nothing is left for the maintainer to judge: no design decision, no `blocker`, and no question only they can answer.
+
+The severity of a finding does not raise the effort. A missing test is a `major` finding with an obvious fix. Example: a contributor's fix of 19 lines in one file is correct and lacks a test. The recommended route is `Take over: add a test for the URL parse error`, with an effort of 2.
+
+A reply to a reporter has an effort of 2 when the thread, the log or the docs already settle what it says, or when it only asks for missing facts. It has 5 or more when the maintainer has to check the diagnosis or decide something. That someone waits never raises the effort. The category and the rank carry the wait.
+
 ### `act`: something is due, or time-critical
 
 - The item has `facts.dueAt`. Say in `state` when it is due and why it matters, like `Due Nov 24 with milestone 2026.12. The PR is ready apart from the changelog.`
@@ -79,7 +90,7 @@ Every rule in this section also needs `facts.waitingDays` to be at most `activeM
 
 A contributor's PR waits on the maintainer once it has no open design decision. It is `unblock`, also when its effort is small. The effort rules above pick the group.
 
-- A PR whose full review found only `minor` or cosmetic findings. Recommended route: `review` with `event: "request_changes"`, inline comments and a summary (`item-doc.md`, `review`). Effort 5 or more.
+- A PR whose full review found only `minor` or cosmetic findings. Recommended route: `review` with `event: "request_changes"`, inline comments and a summary (`item-doc.md`, `review`). The effort follows the rules above.
 - A PR with failing CI where the failure comes from the PR's own change and the fix is small.
 - A PR with substantial code changes where the agent review is done. The agent review lowers the effort. It does not replace the maintainer's reading.
 - A PR with `blocker` or `major` findings that need the maintainer's judgment before the contributor gets feedback.
@@ -214,14 +225,14 @@ When a PR was fully reviewed at the same head SHA and only new comments arrived,
 
 ## Priority
 
-The board ranks the items within each group itself (`spec/items.md`, "Day plan"): finished work the maintainer asked for first, then items with a due date, the earliest first, then items by outside contributors and reporters before the maintainer's own and bot work, then the lowest `effortMinutes`. `priority` breaks the ties those keys leave, so set it by the same order, 1 for the top of each category.
+The board ranks the items within each group itself (`spec/items.md`, "Day plan"): finished work the maintainer asked for first, then items with a due date, the earliest first, then items by outside contributors and reporters before the maintainer's own and bot work, with waits of at most `activeMaxWaitDays` before older ones, then the lowest `effortMinutes`. `priority` breaks the ties those keys leave, so set it by the same order, 1 for the top of each category.
 
 Work the maintainer asked the agent for comes back first. An item whose agent job finished since the maintainer last handled it (a take-over, a change they asked for with `revise`, an address-review, a drive, a format, a fix they started) and that now only needs the maintainer's decision is `land`, with the lowest effort its decision allows, so it sits at the very top, newest result first. The maintainer asked for it and is waiting to finish it. Such an item always offers the decision, as "Routes after a push" in `push-to-pr.md` describes: a `merge`, a `review`, or another pass by the agent. A `reply` that only reports the push is no route. This holds whoever authored the PR. It does not hold while CI still runs on the pushed commit, or when the job left something open that needs thought: then the normal rules place it.
 
 After those, in every category, items by outside contributors and reporters come first, because someone outside waits on them. Items by the maintainer themself and items by bots and agents follow as one group, mixed by the category's own order. Within each of the two groups:
 
 - `act`: earliest `dueAt` first, then the rest by the order of their other rules.
-- `unblock`: longest wait first.
+- `unblock`: waits of at most `activeMaxWaitDays` first, then the older ones. In both, the longest wait first.
 - `land`: lowest `effortMinutes` first, then merges, closes, answers.
 - `decide`: newest `updatedAt` first. Bot or agent backlog with an `Implement:` card sorts like every other item there.
 

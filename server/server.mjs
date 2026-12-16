@@ -538,6 +538,7 @@ export function instanceInfo(name) {
 		relatedRepos: i.profile.relatedRepos,
 		botCommands: i.profile.botCommands,
 		escalateAs: i.config.escalateAs,
+		activeMaxWaitDays: i.config.activeMaxWaitDays,
 		// The keys of the review bots Gary asks, like ["copilot", "octobot"]
 		reviewBots: activeReviewBots(i.config, i.profile).bots.map((b) => b.key),
 		...(error && { settingsError: error }),

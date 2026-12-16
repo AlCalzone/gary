@@ -863,7 +863,7 @@ try {
 	const tomorrow = (() => { const d = new Date(Date.now() + 86400000); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); })();
 	setItems([["issue-1", simple(1, "land", 2, 1)], ["issue-2", simple(2, "act", 30, 1, { dueAt: tomorrow, dueSource: "milestone 2026.12" })], ["issue-3", simple(3, "unblock", 5, 1)], ["issue-4", simple(4, "decide", 5, 1, { waitingOn: "us" })], ["issue-5", simple(5, "decide", 5, 1)], ["issue-6", simple(6, "hardware", 5, 1)], ["issue-7", simple(7, "unblock", 5, 1, { snoozedUntil: future })], ["issue-8", simple(8, "easy", 5, 1, { hidden: true })]]);
 	await settle();
-	ok("grouping by category, effort and due date", (await ids("quick")) === "issue-2,issue-1" && (await ids("after")) === "issue-3,issue-4" && (await ids("later")) === "issue-5,issue-6");
+	ok("grouping by category, effort and due date", (await ids("quick")) === "issue-2,issue-1" && (await ids("after")) === "issue-4,issue-3" && (await ids("later")) === "issue-5,issue-6");
 	await ev(`document.querySelector("#group-later .show-all").click();`);
 	ok("snoozed item in third group", (await ids("later")) === "issue-5,issue-6,issue-7");
 	ok("dismissed hidden by default", !(await ids("later")).includes("issue-8"));
