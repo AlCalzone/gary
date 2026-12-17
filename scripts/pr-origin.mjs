@@ -6,7 +6,7 @@ import { instanceName, loadInstance } from "./lib/config.mjs";
 import { fixPrNumbers, readFixRecords, readSnapshotItems } from "./lib/fixes.mjs";
 import { sessionsDir, updateOrigins } from "./lib/origins.mjs";
 
-const USAGE = "Usage: gary pr-origin [--json] [--refresh]";
+export const USAGE = "Usage: gary pr-origin [--json] [--refresh]";
 
 /** The open PRs by `bot` in the snapshot that are not in fixes.json, as `[{ number, repo, branch, createdAt }]`. */
 export async function botPrsOutsideGary(bot, repo) {

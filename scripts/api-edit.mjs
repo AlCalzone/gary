@@ -11,7 +11,7 @@ import { instanceName, loadInstance } from "./lib/config.mjs";
 import { prItemId } from "./lib/fixes.mjs";
 import { isApiEdit, isObject } from "./lib/routes.mjs";
 
-const USAGE = "Usage: gary api-edit --pr <number> [--route <id>] | --pr <number> --sha <head sha> --file <route.json>";
+export const USAGE = "Usage: gary api-edit --pr <number> [--route <id>] | --pr <number> --sha <head sha> --file <route.json>";
 const OPTIONS = ["--pr", "--route", "--sha", "--file"];
 
 function options(argv) {

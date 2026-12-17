@@ -18,7 +18,7 @@ import { chatBriefing, chatNote } from "./lib/chat-brief.mjs";
 import { MAX_ANSWER, addReply, failMessage, markSent, markSessionClosed, readChat, readChats, reusableSession } from "./lib/chat.mjs";
 import { ROOT, listInstances, modelsOf, rootDir } from "./lib/config.mjs";
 
-const USAGE = "Usage: gary chat brief <chatId> --message <id> --harness <h> [--new] [--reuse] | start <chatId> --message <id> --harness <h> --session <id> [--link <url>] [--title <text>] | reply <chatId> --message <id> --file <file|-> | closed <chatId> | fail <chatId> --message <id> --reason <text> | show <chatId> [--json] | list [--json]";
+export const USAGE = "Usage: gary chat brief <chatId> --message <id> --harness <h> [--new] [--reuse] | start <chatId> --message <id> --harness <h> --session <id> [--link <url>] [--title <text>] | reply <chatId> --message <id> --file <file|-> | closed <chatId> | fail <chatId> --message <id> --reason <text> | show <chatId> [--json] | list [--json]";
 const VALUES = ["--message", "--harness", "--session", "--link", "--title", "--file", "--reason"];
 const FLAGS = ["--new", "--reuse", "--json"];
 

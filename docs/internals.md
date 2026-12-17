@@ -196,7 +196,7 @@ It also prints lines for things it polls:
 
 ### gary validate
 
-`gary validate` runs the same validation as `gary put` over every stored item, read-only, and prints the problems grouped by rule. `gary validate pr-412 issue-398` checks only those. `--json` prints the result as JSON. It exits with 1 when an item fails. `gary validate pr-412 --file draft.json --entry entry.json` checks a draft that is not stored yet and writes nothing. `gary <command> --help` prints the arguments of any command.
+`gary validate` runs the same validation as `gary put` over every stored item, read-only, and prints the problems grouped by rule. `gary validate pr-412 issue-398` checks only those. `--json` prints the result as JSON. It exits with 1 when an item fails. `gary validate pr-412 --file draft.json --entry entry.json` checks a draft that is not stored yet and writes nothing. For a file named after its item, `gary validate items/pr-412.json` does the same, also with several files. `gary <command> --help` prints the arguments of any command, for most from the usage line the command itself checks against. `test/skill-commands.test.mjs` fails when a skill, a spec file or the docs write a command, subcommand or flag that `--help` does not name.
 
 ### gary rules-hash
 

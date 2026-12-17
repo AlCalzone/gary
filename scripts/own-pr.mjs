@@ -23,7 +23,7 @@ import { focusHold } from "./lib/focus.mjs";
 import { graphql, verifyOwnLogin } from "./lib/gh.mjs";
 import { OWN_PR_QUERY, cloneOf, descendsFrom, headOf, headRefFor, isInside, locate, ownPrFacts, ownPrRefusal, prepareWorktree, pushArgs, readTakeOver, removeWorktree, runGit, takeOverRefusalFor, worktreesDir } from "./lib/own-pr.mjs";
 
-const USAGE = "Usage: gary own-pr check <itemId> [--sha <head>] | locate <itemId> | workdir <itemId> (--request <id> | --focus-session <id>) [--sha <head>] | push <itemId> --worktree <dir> --sha <head> (--request <id> | --focus-session <id>) [--dry-run] | cleanup <itemId> --worktree <dir>";
+export const USAGE = "Usage: gary own-pr check <itemId> [--sha <head>] | locate <itemId> | workdir <itemId> (--request <id> | --focus-session <id>) [--sha <head>] | push <itemId> --worktree <dir> --sha <head> (--request <id> | --focus-session <id>) [--dry-run] | cleanup <itemId> --worktree <dir>";
 const VALUES = ["--sha", "--request", "--focus-session", "--worktree"];
 const SHA = /^[0-9a-f]{40}$/;
 

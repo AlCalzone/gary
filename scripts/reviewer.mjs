@@ -17,7 +17,7 @@ import { masterState } from "./lib/chat.mjs";
 import { REQUEST_ID, REQUEST_TTL_MS, expired, jsonFromReply, listRequests, modelName, newRequestId, readRequest, requestDir, secondReviewPrompt, writeRequest } from "./lib/reviewers.mjs";
 import { readHarness } from "./local-review.mjs";
 
-const USAGE = "Usage: gary reviewer request --model <m> [--provider <p>] [--item <itemId>] [--run <run>] (--brief <file> --out <file> | --subject <text> [--diff <file>] [--context <file>] [--worktree <dir>]) | wait <id> [--timeout <seconds>] | start <id> --session <id> | done <id> [--reply <file>] | fail <id> --reason <text> | list";
+export const USAGE = "Usage: gary reviewer request --model <m> [--provider <p>] [--item <itemId>] [--run <run>] (--brief <file> --out <file> | --subject <text> [--diff <file>] [--context <file>] [--worktree <dir>]) | wait <id> [--timeout <seconds>] | start <id> --session <id> | done <id> [--reply <file>] | fail <id> --reason <text> | list";
 const VALUES = ["--model", "--provider", "--item", "--run", "--brief", "--out", "--subject", "--diff", "--context", "--worktree", "--timeout", "--session", "--reply", "--reason"];
 const ITEM_ID = /^[a-z0-9][a-z0-9._-]{0,199}$/;
 // GARY_REVIEWER_POLL_MS shortens the poll in tests

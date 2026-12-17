@@ -30,7 +30,7 @@ import { roundBots } from "./lib/review-bots.mjs";
 import { REVIEW_ROUND_CAP, Refused, WATCH_TRIGGERS, baseDrive, botStates, driveFile, enterWatch, feedbackOf, marksFor, pushWork, requestMaintainerReview, requestReviewRound, reviewRoundCap, reviewRoundsUsed, roundClean, seenMarks, stageOf, unhandledFeedback, watchContext, watchedPrs, writeDrive } from "./lib/watch.mjs";
 import { fetchItem } from "./snapshot.mjs";
 
-const USAGE = "Usage: gary pr-watch list [--json] | round --pr <n> --by me|others --at <ISO> [--run <run>] [--dry-run] | review --pr <n> --sha <head> [--action <id> | --after <id> --run <run>] [--seen-me <ISO>] [--seen-others <ISO>] [--dry-run] | done --pr <n> --sha <head> [--seen-me <ISO>] [--seen-others <ISO>] [--request-maintainer] | bots --pr <n>";
+export const USAGE = "Usage: gary pr-watch list [--json] | round --pr <n> --by me|others --at <ISO> [--run <run>] [--dry-run] | review --pr <n> --sha <head> [--action <id> | --after <id> --run <run>] [--seen-me <ISO>] [--seen-others <ISO>] [--dry-run] | done --pr <n> --sha <head> [--seen-me <ISO>] [--seen-others <ISO>] [--request-maintainer] | bots --pr <n>";
 
 function options(argv, names) {
 	const out = {};

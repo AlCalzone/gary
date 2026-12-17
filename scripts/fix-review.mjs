@@ -21,7 +21,7 @@ import { driveDir, fixRecordOf, prItemId, readFixRecords, recordFixReady } from 
 import { accountMode } from "./lib/gh.mjs";
 import { askReviewBots, enterReview, enterWatch, requestMaintainerReview, seenMarks } from "./lib/watch.mjs";
 
-const USAGE = "Usage: gary fix-review start --pr <number> --sha <head sha> --run <run> [--dry-run] | finish --pr <number> --outcome done|stopped --reason <text> [--seen-me <ISO>] [--seen-others <ISO>] [--request-maintainer] [--dry-run]";
+export const USAGE = "Usage: gary fix-review start --pr <number> --sha <head sha> --run <run> [--dry-run] | finish --pr <number> --outcome done|stopped --reason <text> [--seen-me <ISO>] [--seen-others <ISO>] [--request-maintainer] [--dry-run]";
 const OUTCOMES = ["done", "stopped"];
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const MAX_REASON = 500;

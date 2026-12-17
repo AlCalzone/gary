@@ -10,6 +10,10 @@ The board is a set of JSON files under `<state>/board/`. The board server serves
 
 The doc shapes are in `<core>/spec/items.md` under Database.
 
+## Reading
+
+Read every file of the store directly, like `<state>/board/meta.json`, `<state>/board/items/<id>.json` and `<state>/learn.json`. No `gary` command prints them, so there is none named `get`, `items`, `queue` or `learn`. `gary help` lists every command.
+
 ## Writing items and meta.json
 
 Write items and `meta.json` with the launcher, never with a plain file write:

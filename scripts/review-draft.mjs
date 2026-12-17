@@ -13,7 +13,7 @@ import { readSnapshotItems } from "./lib/fixes.mjs";
 import { planDrafts, readReviewDrafts, reviewDraftSettings, reviewDraftState } from "./lib/review-drafts.mjs";
 import { setExitReason } from "./lib/health.mjs";
 
-const USAGE = "Usage: gary review-draft plan --snapshot <run>/snapshot.json | list [--json]";
+export const USAGE = "Usage: gary review-draft plan --snapshot <run>/snapshot.json | list [--json]";
 
 async function boardItems() {
 	const dir = join(boardDir(), "items");

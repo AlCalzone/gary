@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { ID_PATTERN, tokenFile } from "./lib/board-store.mjs";
 import { INSTANCE_NAME, explicitInstance, instanceName, rootConfig } from "./lib/config.mjs";
 
-const USAGE = "Usage: gary board list [--category <c>] [--kind pr|issue|discussion] [--state open|merged|closed] [--json] | got-it <item>... | snooze <item>... --days <1-90> | hide <item>... | restore <item>... | dismiss-route <item> --route <id> --reason <text> | analyze <item>... [--note <text>] | review <item>...";
+export const USAGE = "Usage: gary board list [--category <c>] [--kind pr|issue|discussion] [--state open|merged|closed] [--json] | got-it <item>... | snooze <item>... --days <1-90> | hide <item>... | restore <item>... | dismiss-route <item> --route <id> --reason <text> | analyze <item>... [--note <text>] | review <item>...";
 const VALUES = ["--category", "--kind", "--state", "--days", "--route", "--reason", "--note"];
 const FLAGS = ["--json"];
 const MAX_ITEMS = 200;

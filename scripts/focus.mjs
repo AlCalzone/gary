@@ -33,7 +33,7 @@ import { locate, ownPrRefusal, prepareReadWorktree } from "./lib/own-pr.mjs";
 import { readOrigins } from "./lib/origins.mjs";
 import { sinceAnchor, sinceSummary } from "./lib/since.mjs";
 
-const USAGE = "Usage: gary focus brief <itemId> --harness <h> [--master <id>] [--session <id>] [--worktree <dir>] | start <itemId> --harness <h> --session <id> [--link <url>] [--title <text>] [--request <id>] [--attach --match pr|branch|focus|origin|worktree] [--transcript <file>] | fail <itemId> --request <id> --reason <text> | done (<itemId> --session <id> --summary-file <file> | --message-file <file>) | end <itemId> | check <itemId> [--activity <ISO>] [--archived] | list [--json]";
+export const USAGE = "Usage: gary focus brief <itemId> --harness <h> [--master <id>] [--session <id>] [--worktree <dir>] | workdir <itemId> --request <id> | start <itemId> --harness <h> --session <id> [--link <url>] [--title <text>] [--request <id>] [--attach --match pr|branch|focus|origin|worktree] [--transcript <file>] | fail <itemId> --request <id> --reason <text> | done (<itemId> --session <id> --summary-file <file> | --message-file <file>) | end <itemId> | check <itemId> [--activity <ISO>] [--archived] | list [--json]";
 const VALUES = ["--harness", "--master", "--session", "--link", "--title", "--request", "--match", "--transcript", "--reason", "--summary-file", "--message-file", "--activity", "--worktree"];
 const FLAGS = ["--attach", "--archived", "--json"];
 

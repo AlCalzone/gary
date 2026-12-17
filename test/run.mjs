@@ -7,6 +7,7 @@ import { TEST_DIR } from "./lib.mjs";
 
 const SUITES = [
 	["node", "spec.test.mjs"],
+	["node", "skill-commands.test.mjs"],
 	["node", "config.test.mjs"],
 	["node", "actions.test.mjs"],
 	["node", "server.test.mjs"],

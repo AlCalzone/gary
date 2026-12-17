@@ -28,7 +28,7 @@ import {
 	passComplete, passDir, passHasValid, pushAllowed, readRecord, readonlyDir, removeReadonlyWorktree, reviewerPrompt, runCli, servedLocalReview, writeRecord,
 } from "./lib/local-review.mjs";
 
-const USAGE = "Usage: gary local-review plan | pass <itemId> --base <sha> --head <sha> --worktree <dir> --job <id> | skip <itemId> --reviewer <key> --reason <text> | collect <itemId> | judge <itemId> --file <verdicts.json> | check <itemId> --head <sha> [--base <sha>] | show <itemId> | harness [--harness <name> --workers <child|headless|session> --providers <a,b> [--delegates <a,b>]]";
+export const USAGE = "Usage: gary local-review plan | pass <itemId> --base <sha> --head <sha> --worktree <dir> --job <id> | skip <itemId> --reviewer <key> --reason <text> | collect <itemId> | judge <itemId> --file <verdicts.json> | check <itemId> --head <sha> [--base <sha>] | show <itemId> | harness [--harness <name> --workers <child|headless|session> --providers <a,b> [--delegates <a,b>]]";
 const VALUES = ["--base", "--head", "--worktree", "--job", "--reviewer", "--reason", "--file", "--harness", "--workers", "--providers", "--delegates"];
 const WORKERS = ["child", "headless", "session"];
 const MAX_REASON = 500;

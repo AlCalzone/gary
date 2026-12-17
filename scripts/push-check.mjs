@@ -9,7 +9,7 @@ import { focusHold, focusRefusal } from "./lib/focus.mjs";
 import { localReviewOf, pushAllowed, readRecord } from "./lib/local-review.mjs";
 import { fetchItem } from "./snapshot.mjs";
 
-const USAGE = "Usage: gary push-check --pr <number> [--sha <head sha>] [--head <new head sha>] [--repo <owner/name>] [--focus-session <id>]";
+export const USAGE = "Usage: gary push-check --pr <number> [--sha <head sha>] [--head <new head sha>] [--repo <owner/name>] [--focus-session <id>]";
 const OPTIONS = ["--pr", "--sha", "--head", "--repo", "--focus-session"];
 
 function options(argv) {

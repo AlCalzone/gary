@@ -26,7 +26,7 @@ import { accountMode, writeLogin } from "./lib/gh.mjs";
 import { logDecision } from "./lib/learning.mjs";
 import { fetchItem } from "./snapshot.mjs";
 
-const USAGE = "Usage: gary auto-review check --pr <n> [--sha <sha>] [--run <run>] | post --pr <n> --sha <sha> --run <run> --file <review.json> [--dry-run] | accept --pr <n> [--run <run>] | reply --pr <n> --at <ISO> --agrees yes|no [--run <run>] | rerequest --pr <n> | list [--json]";
+export const USAGE = "Usage: gary auto-review check --pr <n> [--sha <sha>] [--run <run>] | post --pr <n> --sha <sha> --run <run> --file <review.json> [--dry-run] | accept --pr <n> [--run <run>] | reply --pr <n> --at <ISO> --agrees yes|no [--run <run>] | rerequest --pr <n> | list [--json]";
 const RUN_NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 
 class Refused extends Error {

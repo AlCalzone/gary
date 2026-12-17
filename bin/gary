@@ -11,12 +11,12 @@ if (NODE_MAJOR < 24) {
 const { SettingsError, instanceName, loadConfig, paths, setInstance } = await import("../scripts/lib/config.mjs");
 const health = await import("../scripts/lib/health.mjs");
 
-// Each entry: module, exported function, help text
+// Each entry: module, exported function, help text and the export with the usage line that --help adds
 const COMMANDS = {
-	snapshot: ["../scripts/snapshot.mjs", "main", "Fetch open items and print the work list. --commit saves the staged snapshot"],
+	snapshot: ["../scripts/snapshot.mjs", "main", "Fetch open items and print the work list. --out <file> writes it to a file. --commit saves the staged snapshot"],
 	item: ["../scripts/snapshot.mjs", "itemMain", "Print the fresh snapshot entry of one item: item <id> | item <pr|issue|discussion> <number> [--repo <owner/name>]"],
 	put: ["../scripts/board-put.mjs", "main", "Write one board document: put items <id> <file> [--entry <entry file>] | items <id> --delete | meta <file> | proposals <id> <file> | learn <file>. --merge, --no-validate, --check for a proposal"],
-	validate: ["../scripts/validate.mjs", "main", "Check board items against the rules: validate [<id> ...] | validate <id> --file <item file> [--entry <entry file>] for a draft that is not stored yet. --json. Read-only. Exit 1 when an item fails"],
+	validate: ["../scripts/validate.mjs", "main", "Check board items against the rules: validate [<id> ...] | validate <id> --file <item file> [--entry <entry file>] for a draft that is not stored yet, or validate <path/to/<id>.json> ... for drafts named after their items. --json. Read-only. Exit 1 when an item fails", "USAGE"],
 	action: ["../scripts/execute-action.mjs", "main", "Run one GitHub action from a JSON file or stdin. --dry-run, --check-fresh, --autonomous"],
 	decisions: ["../scripts/learn-cli.mjs", "decisionsMain", "Print the decision log. --since <ISO> (exclusive), --json"],
 	proposals: ["../scripts/learn-cli.mjs", "proposalsMain", "List the proposals with their status. --json"],
@@ -27,26 +27,26 @@ const COMMANDS = {
 	fixes: ["../scripts/fixes-cli.mjs", "fixesMain", "The fix state of every issue and discussion: a running fix job or a fix PR. --json"],
 	"fix-record": ["../scripts/fixes-cli.mjs", "recordMain", "Record a fix PR: fix-record <itemId> --pr <number> --branch <name> --run <run> --by routine|maintainer"],
 	"link-escalated": ["../scripts/link-escalated.mjs", "main", "Find the issues that escalated discussions became, move their fix records there and add \"fixes #<issue>\" to the open fix PRs. --dry-run"],
-	"fix-review": ["../scripts/fix-review.mjs", "main", "The review rounds of a fix PR Gary opened: fix-review start --pr <n> --sha <sha> --run <run> | finish --pr <n> --outcome done|stopped --reason <text>. --dry-run"],
-	"pr-watch": ["../scripts/pr-watch.mjs", "main", "The watch on the bot's PRs, Gary's fix PRs among them, and taken-over PRs: pr-watch list [--json] | round --pr <n> --by me|others --at <ISO> [--run <run>] | review --pr <n> --sha <sha> [--action <id>] | done --pr <n> --sha <sha> | bots --pr <n>. --seen-me, --seen-others, --dry-run"],
-	"pr-origin": ["../scripts/pr-origin.mjs", "main", "Find and cache the local Claude Code session that opened each open bot PR outside fixes.json, in <state>/origins.json. --json, --refresh"],
-	chat: ["../scripts/chat.mjs", "main", "The maintainer's chat with Gary from the board: chat brief | start | reply | fail | show | list. Exit 3 when refused"],
-	board: ["../scripts/board-cli.mjs", "main", "The board's buttons, sent to the running board server: board list | got-it | snooze | hide | restore | dismiss-route | analyze | review"],
-	focus: ["../scripts/focus.mjs", "main", "Focus: the maintainer handles one item in an agent session and Gary holds it: focus brief | start | fail | done | end | check | list. Exit 3 when refused"],
-	"api-edit": ["../scripts/api-edit.mjs", "main", "Check the API edit of a take_over or revise route and print what the click would commit: api-edit --pr <n> [--route <id>] | --pr <n> --sha <sha> --file <route.json>. Never commits"],
-	"auto-review": ["../scripts/auto-review.mjs", "main", "The one automatic first review on a contributor PR: auto-review check|post|accept|reply|rerequest --pr <n> … | list. Off unless config.json turns it on"],
-	"review-draft": ["../scripts/review-draft.mjs", "main", "The review drafts of a contributions instance for PRs that request your review: review-draft plan --snapshot <run>/snapshot.json | list [--json]"],
-	"own-pr": ["../scripts/own-pr.mjs", "main", "Your own PR in a contributions instance: own-pr check <itemId> | locate <itemId> | workdir <itemId> --request <id> | push <itemId> --worktree <dir> --sha <head> --request <id> | cleanup <itemId> --worktree <dir>. Exit 3 when refused, 4 while paused"],
-	"local-review": ["../scripts/local-review.mjs", "main", "The local reviewers that read a job's commits before the push: local-review plan | pass <itemId> --base <sha> --head <sha> --worktree <dir> --job <id> | skip <itemId> --reviewer <key> --reason <text> | collect <itemId> | judge <itemId> --file <verdicts.json> | check <itemId> --head <sha> [--base <sha>] | show <itemId> | harness. Exit 3 when refused"],
-	reviewer: ["../scripts/reviewer.mjs", "main", "A reviewer on a model the worker cannot reach, started by the master: reviewer request --model <m> (--brief <file> --out <file> | --subject <text> --diff <file>) | wait <id> | start <id> --session <id> | done <id> | fail <id> --reason <text> | list. Exit 3 when refused, 5 while it runs"],
-	"push-check": ["../scripts/push-check.mjs", "main", "Say from GitHub's state now whether an agent may push to a PR from a checkout: push-check --pr <n> [--sha <head sha>] [--repo <owner/name>]. Exit 3 when refused. Read-only"],
-	claim: ["../scripts/claims-cli.mjs", "claimMain", "Claim work on an item: claim <itemId> <fix|review|push> --run <run> [--ttl <minutes>]. Exit 3 when another run holds it"],
+	"fix-review": ["../scripts/fix-review.mjs", "main", "The review rounds of a fix PR Gary opened: fix-review start --pr <n> --sha <sha> --run <run> | finish --pr <n> --outcome done|stopped --reason <text>. --dry-run", "USAGE"],
+	"pr-watch": ["../scripts/pr-watch.mjs", "main", "The watch on the bot's PRs, Gary's fix PRs among them, and taken-over PRs: pr-watch list [--json] | round --pr <n> --by me|others --at <ISO> [--run <run>] | review --pr <n> --sha <sha> [--action <id>] | done --pr <n> --sha <sha> | bots --pr <n>. --seen-me, --seen-others, --dry-run", "USAGE"],
+	"pr-origin": ["../scripts/pr-origin.mjs", "main", "Find and cache the local Claude Code session that opened each open bot PR outside fixes.json, in <state>/origins.json. --json, --refresh", "USAGE"],
+	chat: ["../scripts/chat.mjs", "main", "The maintainer's chat with Gary from the board: chat brief | start | reply | closed | fail | show | list. Exit 3 when refused", "USAGE"],
+	board: ["../scripts/board-cli.mjs", "main", "The board's buttons, sent to the running board server: board list | got-it | snooze | hide | restore | dismiss-route | analyze | review", "USAGE"],
+	focus: ["../scripts/focus.mjs", "main", "Focus: the maintainer handles one item in an agent session and Gary holds it: focus brief | workdir | start | fail | done | end | check | list. Exit 3 when refused", "USAGE"],
+	"api-edit": ["../scripts/api-edit.mjs", "main", "Check the API edit of a take_over or revise route and print what the click would commit: api-edit --pr <n> [--route <id>] | --pr <n> --sha <sha> --file <route.json>. Never commits", "USAGE"],
+	"auto-review": ["../scripts/auto-review.mjs", "main", "The one automatic first review on a contributor PR: auto-review check|post|accept|reply|rerequest --pr <n> … | list. Off unless config.json turns it on", "USAGE"],
+	"review-draft": ["../scripts/review-draft.mjs", "main", "The review drafts of a contributions instance for PRs that request your review: review-draft plan --snapshot <run>/snapshot.json | list [--json]", "USAGE"],
+	"own-pr": ["../scripts/own-pr.mjs", "main", "Your own PR in a contributions instance: own-pr check <itemId> | locate <itemId> | workdir <itemId> --request <id> | push <itemId> --worktree <dir> --sha <head> --request <id> | cleanup <itemId> --worktree <dir>. Exit 3 when refused, 4 while paused", "USAGE"],
+	"local-review": ["../scripts/local-review.mjs", "main", "The local reviewers that read a job's commits before the push: local-review plan | pass <itemId> --base <sha> --head <sha> --worktree <dir> --job <id> | skip <itemId> --reviewer <key> --reason <text> | collect <itemId> | judge <itemId> --file <verdicts.json> | check <itemId> --head <sha> [--base <sha>] | show <itemId> | harness. Exit 3 when refused", "USAGE"],
+	reviewer: ["../scripts/reviewer.mjs", "main", "A reviewer on a model the worker cannot reach, started by the master: reviewer request --model <m> (--brief <file> --out <file> | --subject <text> --diff <file>) | wait <id> | start <id> --session <id> | done <id> | fail <id> --reason <text> | list. Exit 3 when refused, 5 while it runs", "USAGE"],
+	"push-check": ["../scripts/push-check.mjs", "main", "Say from GitHub's state now whether an agent may push to a PR from a checkout: push-check --pr <n> [--sha <head sha>] [--repo <owner/name>]. Exit 3 when refused. Read-only", "USAGE"],
+	claim: ["../scripts/claims-cli.mjs", "claimMain", "Claim work on an item: claim <itemId> <fix|review|push> --run <run> [--ttl <minutes>] [--request <action id>]. Exit 3 when another run holds it"],
 	release: ["../scripts/claims-cli.mjs", "releaseMain", "Release a claim: release <itemId> <fix|review|push> --run <run>"],
 	claims: ["../scripts/claims-cli.mjs", "claimsMain", "List the claims of the instance. --json"],
-	shadow: ["../scripts/shadow.mjs", "main", "Compare the fast and the standard tier: shadow record <file> | report [--since <ISO>] [--json] | propose [--dry-run] | convert <proposal id> [--dry-run]"],
+	shadow: ["../scripts/shadow.mjs", "main", "Compare the fast and the standard tier: shadow record <file> | report [--since <ISO> | --week] [--json] | propose [--dry-run] | convert <proposal id> [--dry-run]"],
 	pause: ["../scripts/lib/control.mjs", "pauseMain", "Stop every GitHub write and every queued agent start until resume. --all"],
 	resume: ["../scripts/lib/control.mjs", "resumeMain", "End a pause. --all"],
-	voice: ["../scripts/voice.mjs", "main", "The data steps of the triage-voice skill: voice collect | batches | classify merge | stats | phrases | examples | sample | pairs | score | swap | apply | paths. Reads GitHub only"],
+	voice: ["../scripts/voice.mjs", "main", "The data steps of the triage-voice skill: voice collect --from <date> --to <date> [--exclude <owner/name>]... [--include <owner/name>]... | batches [--sample <n>] [--size <n>] | classify merge | stats | phrases <phrase>... | examples [--keep <logins>] | sample --round <r> [--split <s>] [--n <n>] [--prs <n>] [--seed <n>] | pairs --round <r> | score --round <r> | swap --file <file> [--keep <logins>] [--real <n>] | apply --file <file> [--check] | paths. Reads GitHub only"],
 	models: ["../scripts/models.mjs", "main", "Print the model of every role: master, worker, review, standard, fast, and the fallback after a safety-filter stop. --json, --all"],
 	instances: ["../scripts/instances.mjs", "main", "List the instances and mark the one this directory resolves to. --json"],
 	serve: ["../scripts/serve.mjs", "main", "Start the one board server for every instance. --watch, --dry-run"],
@@ -143,7 +143,9 @@ try {
 			if (out.error) process.exitCode = 2;
 		}
 	} else if (Object.hasOwn(COMMANDS, command) && !OWN_HELP.has(command) && args.some((a) => a === "--help" || a === "-h")) {
-		console.log(`gary ${command}: ${COMMANDS[command][2]}`);
+		const [module, , text, usage] = COMMANDS[command];
+		console.log(`gary ${command}: ${text}`);
+		if (usage) console.log((await import(module))[usage]);
 	} else if (Object.hasOwn(COMMANDS, command)) {
 		if (refusedByKind(command, args)) process.exit();
 		if (ANNOUNCED.has(command)) console.error(`Instance ${instanceName()}.`);
