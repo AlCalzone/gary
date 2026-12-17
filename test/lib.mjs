@@ -42,7 +42,8 @@ export function makeHome(dir, config = {}, name = "widgets") {
 	writeFileSync(tokenFile, BOT_TOKEN + "\n", { mode: 0o600 });
 	writeFileSync(join(home, "state", "board", "meta.json"), "{}");
 	const { port = 9, ...rest } = config;
-	writeFileSync(join(home, "config.json"), JSON.stringify({ kind: "maintainer", profile: PROFILE, me: ME, bot: { login: BOT, tokenFile }, ...rest }, null, "\t"));
+	// The fixtures have fixed dates, so the window must not end before them
+	writeFileSync(join(home, "config.json"), JSON.stringify({ kind: "maintainer", profile: PROFILE, me: ME, bot: { login: BOT, tokenFile }, activeWindowDays: 3650, ...rest }, null, "\t"));
 	// The root config holds the one server's port. A second makeHome in the same dir keeps the first port
 	if (!existsSync(join(root, "config.json"))) writeFileSync(join(root, "config.json"), JSON.stringify({ port }));
 	return { home, root, env: testEnv({ GARY_HOME: root }) };

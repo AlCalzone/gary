@@ -104,7 +104,7 @@ Due dates and series come from GitHub only (`dueFacts` and `seriesOf` in `script
 
 ### gary item
 
-`gary item <pr|issue|discussion> <number> [--repo owner/name]` prints the fresh snapshot entry of one item as JSON, read from GitHub with the same fields as `gary snapshot`. It writes no state. Use it to re-check one item without a full snapshot. `gary item <id>` reads an item already stored on the board. Every item doc carries `repo`.
+`gary item <pr|issue|discussion> <number> [--repo owner/name]` prints the fresh snapshot entry of one item as JSON, read from GitHub with the same fields as `gary snapshot`. It writes no state. Use it to re-check one item without a full snapshot. `gary item <id>` takes the id of any item, also of one that is new in this run and not on the board yet. Every item doc carries `repo`.
 
 ### gary action
 

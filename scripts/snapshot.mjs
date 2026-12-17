@@ -7,7 +7,7 @@ import { dirname, join, matchesGlob, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ID_PATTERN, boardDir, readJson as readDoc } from "./lib/board-store.mjs";
 import { allowedRepo, botLogins, reviewBotsOf, instanceName, instanceNames, isContributions, loadConfig, loadProfile, maintainerLogins, maintainerRepos, repoParts, stateDir } from "./lib/config.mjs";
-import { NODE_FIELDS, SEARCH_QUERY, contributionFacts, contributionId, contributionSearches, kindOfNode, mergeReminderDaysOf, repoCovered, scopeQualifiers } from "./lib/contributions.mjs";
+import { NODE_FIELDS, SEARCH_QUERY, contributionFacts, contributionId, contributionSearches, kindOfNode, mergeReminderDaysOf, repoCovered, scopeQualifiers, threadOfId } from "./lib/contributions.mjs";
 import { lastReview, maintainerJoinedAt, offerAnswer, reRequestedAt, readAutoReviews } from "./lib/auto-review.mjs";
 import { aiFacts, buildTimeline, discussionAuthor, draftWaiting, dueFacts, feedbackFacts, issueFacts, lastEventBy, oursAlone, prFacts, reviewRequestsFor, seriesOf, sizeFacts, speakerFacts, storedMergeable, storedReviewDecision } from "./lib/facts.mjs";
 import { activityOf } from "./lib/since.mjs";
@@ -443,7 +443,7 @@ export async function fetchItem(kind, number, repo = loadProfile().repo, { allFi
 const ITEM_USAGE = "Usage: gary item <id> | gary item <pr|issue|discussion> <number> [--repo <owner/name>]";
 
 /**
- * gary item <id>: the fresh snapshot entry of a stored board item, found by its kind, number and repo.
+ * gary item <id>: the fresh snapshot entry of an item, also of one that is not on the board yet.
  * gary item <kind> <number>: the same for any item of the instance's repo.
  */
 export async function itemMain(argv) {
@@ -454,8 +454,9 @@ export async function itemMain(argv) {
 	if (args.length === 1) {
 		if (!ID_PATTERN.test(args[0])) throw new Error(ITEM_USAGE);
 		const item = await readDoc(join(boardDir(), "items", args[0] + ".json"));
-		if (!item) throw new Error(`Item ${args[0]} is not on the board. ${ITEM_USAGE}`);
-		entry = await fetchItem(item.kind, item.number, item.repo ?? repo);
+		const thread = item ?? threadOfId(args[0]);
+		if (!thread) throw new Error(`Item ${args[0]} is not on the board, and its id does not name a thread. ${ITEM_USAGE}`);
+		entry = await fetchItem(thread.kind, thread.number, thread.repo ?? repo);
 	} else if (args.length === 2) {
 		entry = await fetchItem(args[0], Number(args[1]), repo);
 	} else throw new Error(ITEM_USAGE);

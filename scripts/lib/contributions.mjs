@@ -25,6 +25,18 @@ export function contributionId(repo, kind, number) {
 }
 
 /**
+ * The `{ kind, number, repo }` an item id names, or null. `repo` is undefined for an id of the instance's own repo,
+ * like `pr-12`. Null also for an id with a cut repo name, because the hash does not give the repo back.
+ */
+export function threadOfId(id) {
+	const m = /^(?:([^.]+)\.(.+)\.)?(pr|issue|disc)-(\d+)$/.exec(id);
+	if (!m) return null;
+	const kind = Object.keys(ID_KINDS).find((k) => ID_KINDS[k] === m[3]);
+	const thread = { kind, number: Number(m[4]), repo: m[1] && `${m[1]}/${m[2]}` };
+	return /-[0-9a-f]{8}$/.test(m[2] ?? "") && id.length === MAX_ID - 1 ? null : thread;
+}
+
+/**
  * Whether the instance covers `repo`: it is no repo of a maintainer instance (`blocked`, lower case), matches no glob of
  * `exclude` and, when `include` is not empty, matches one of its globs. Returns `{ ok, reason }`.
  */

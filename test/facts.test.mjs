@@ -95,6 +95,7 @@ const item = (...args) => {
 const dep = item("pr", "17");
 t.check("gary item gives a dependency PR its facts", dep.facts?.dependencyOnly === true && dep.facts.isClean === true && dep.facts.ciGreen === true && dep.facts.waitingOn === "nobody" && dep.facts.timeline.length === 1 && dep.facts.timeline[0].side === "bot", dep.facts ?? dep);
 t.check("a bot commit marks a PR as AI or bot authored", dep.facts?.aiAuthored === true && dep.facts.aiSignals.includes("commit author renovate[bot]") && dep.facts.changedFiles === 2 && dep.facts.changedLines === 2, dep.facts);
+t.check("gary item takes the id of an item that is not on the board", item("pr-17").id === "pr-17", item("pr-17").error);
 const ai = item("pr", "18");
 t.check("a claude/ branch and a co-author trailer are AI signals", ai.facts?.aiAuthored === true && ai.facts.aiSignals.includes("branch claude/restore-timeout") && ai.facts.aiSignals.includes("co-author Claude") && ai.facts.aiSignals.length === 2, ai.facts?.aiSignals);
 t.check("changedLines leaves out lock files", ai.facts?.changedLines === 120 && ai.facts.changedFiles === 3, ai.facts);

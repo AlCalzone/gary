@@ -35,7 +35,8 @@ expect "item: discussion" 0 '"isAnswered"' node $B item discussion 31
 expect "item: unknown number" 1 "not found" node $B item pr 99999
 expect "item: an issue number asked as PR" 1 "not found" node $B item pr 21
 expect "item: a kind that does not exist" 1 "kind must be one of" node $B item thing 1
-expect "item: an id that is not on the board" 1 "is not on the board" node $B item pr-12
+expect "item: an id that is not on the board" 0 '"number": 12' node $B item pr-12
+expect "item: an id that names no thread" 1 "does not name a thread" node $B item nope
 expect "item: a repo outside the instance" 1 "is not a repository of instance widgets" node $B item pr 12 --repo acme/other
 expect "item writes no state" 0 "" test ! -e $GARY_HOME/state/snapshot.pending.json
 

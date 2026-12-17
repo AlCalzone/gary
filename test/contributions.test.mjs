@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from "node:path";
 import { GARY, ROOT, freePort, makeHome, removeDir, runner, tempDir } from "./lib.mjs";
 import { ME } from "./fixtures/github.mjs";
-import { contributionId, mergeReminderDaysOf, newsOf, repoCovered, scopeQualifiers } from "../scripts/lib/contributions.mjs";
+import { contributionId, mergeReminderDaysOf, newsOf, repoCovered, scopeQualifiers, threadOfId } from "../scripts/lib/contributions.mjs";
 import { validateItem } from "../scripts/lib/validate-item.mjs";
 import { PROFILE_DEFAULTS, tabIconFile, validateConfig } from "../scripts/lib/config.mjs";
 
@@ -160,6 +160,14 @@ const unchangedAfter = snap.unchanged.includes("other.lib.issue-4");
 r = cli(["item", "other.lib.issue-4"]);
 const fresh = JSON.parse(r.stdout || "{}");
 check("gary item reads a thread of any covered repo", fresh.repo === "other/lib" && fresh.id === "other.lib.issue-4", r.stderr);
+r = cli(["item", "mine.tool.pr-7"]);
+check("gary item reads a new thread that is not on the board by its id", !existsSync(join(BOARD, "items", "mine.tool.pr-7.json")) && JSON.parse(r.stdout || "{}").id === "mine.tool.pr-7", r.stderr);
+r = cli(["item", "acme.widgets.pr-12"]);
+check("an id of a maintainer repo is refused", r.status !== 0 && /not a repository of instance mine/.test(r.stderr), r.stderr);
+r = cli(["item", "nonsense"]);
+check("an id that names no thread is refused", r.status === 1 && /does not name a thread/.test(r.stderr), r.stderr);
+check("an id gives its thread back, also with dots in the repo name", ["home-x/home-x.io", "a/.github", "a/b.pr-1"].every((repo) => ["pr", "issue", "discussion"].every((kind) => JSON.stringify(threadOfId(contributionId(repo, kind, 7))) === JSON.stringify({ kind, number: 7, repo }))));
+check("an id with a cut repo name gives nothing back", threadOfId(contributionId(`acme/${"x".repeat(100)}`, "pr", 7)) === null);
 check("after Got it, the news before it are no news", fresh.facts?.lookedVia === "got_it" && fresh.facts.news.length === 0 && fresh.facts.quiet === true && unchangedAfter, fresh.facts);
 nodes.answered.timelineComments = list([...nodes.answered.timelineComments.nodes, comment("dave", 1, "2.0.1 has the full fix")]);
 nodes.answered.updatedAt = ago(0.5);
